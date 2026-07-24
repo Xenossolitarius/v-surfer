@@ -92,4 +92,25 @@ describe('<SurferAutoplay> + reduced motion', () => {
     wrapper.unmount();
     mm.restore();
   });
+
+  it('does not emit autoplayStart when mounted under reduced motion', async () => {
+    const mm = installMatchMedia(true);
+    const { wrapper } = mountAutoplay({});
+    await flushPromises();
+    const cmp = wrapper.findComponent(SurferAutoplay);
+    expect(cmp.emitted('autoplayStart')).toBeFalsy();
+    expect(cmp.emitted('autoplayStop')).toBeFalsy();
+    wrapper.unmount();
+    mm.restore();
+  });
+
+  it('emits exactly one autoplayStart on a normal mount (no reduced motion)', async () => {
+    const mm = installMatchMedia(false);
+    const { wrapper } = mountAutoplay({});
+    await flushPromises();
+    const cmp = wrapper.findComponent(SurferAutoplay);
+    expect(cmp.emitted('autoplayStart')?.length).toBe(1);
+    wrapper.unmount();
+    mm.restore();
+  });
 });

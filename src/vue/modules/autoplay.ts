@@ -1,4 +1,4 @@
-import { defineComponent, onMounted, onBeforeUnmount, watch, reactive } from 'vue';
+import { defineComponent, onMounted, onBeforeUnmount, watch, reactive, nextTick } from 'vue';
 import { defineSurferModule, injectHost, type ScopedEmit } from '../module-host';
 import { AutoplayController } from '../../headless/autoplay';
 import type { EngineState } from '../../headless/types';
@@ -102,6 +102,7 @@ const SurferAutoplay = defineComponent({
     let unsubscribe: (() => void) | undefined;
     let boundDoc: Document | undefined;
     let selfAdvancing = false;
+    let disposed = false;
     let pausedByTouch = false;
     let hovering = false;
     let prevActiveIndex = 0;
@@ -324,7 +325,14 @@ const SurferAutoplay = defineComponent({
         hostEl.addEventListener('pointerenter', onPointerEnter as EventListener);
         hostEl.addEventListener('pointerleave', onPointerLeave as EventListener);
       }
-      if (shouldRun()) begin();
+      // Defer the initial start decision one microtask: <SurferAutoplay> (a child) mounts
+      // BEFORE its parent <Surfer>, which only resolves host.reducedMotion in its own
+      // onMounted. A synchronous check here would begin() (and emit autoplayStart) under
+      // reduced motion before <Surfer> suppresses it. The watch(shouldRun) handles later
+      // toggles; the disposed guard covers a mount-then-immediate-unmount.
+      void nextTick(() => {
+        if (!disposed && shouldRun()) begin();
+      });
     });
 
     watch(shouldRun, (run) => {
@@ -336,6 +344,7 @@ const SurferAutoplay = defineComponent({
     });
 
     onBeforeUnmount(() => {
+      disposed = true;
       end();
       unsubscribe?.();
       boundDoc?.removeEventListener('visibilitychange', onVisibility);
