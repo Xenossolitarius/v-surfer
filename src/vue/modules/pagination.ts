@@ -217,7 +217,9 @@ const SurferPagination = defineComponent({
             goTo,
             bulletClass: paginationBulletClasses(i, m.current),
           });
-          const nodes = Array.isArray(rendered) ? rendered : [rendered];
+          const nodes = (Array.isArray(rendered) ? rendered : [rendered]).filter(
+            Boolean,
+          ) as VNode[];
           return nodes.map((node, j) =>
             cloneVNode(node, { key: nodes.length > 1 ? `${i}-${j}` : i }),
           );

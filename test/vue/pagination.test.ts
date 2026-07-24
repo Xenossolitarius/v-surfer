@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import { h } from 'vue';
+import { h, type VNode } from 'vue';
 import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
 import SurferPagination, {
@@ -89,6 +89,24 @@ describe('pagination module + <SurferPagination>', () => {
     await flushPromises();
     expect(host!.state.value.activeIndex).toBe(2);
     expect(wrapper.findAll('button.dot')[2].classes()).toContain('dot-active');
+  });
+
+  it('#bullet slot returning null for an index renders no bullet there and does not throw', async () => {
+    const wrapper = mount(Surfer, {
+      props: { slidesPerView: 1, spaceBetween: 0, modules: [PaginationModule] },
+      slots: {
+        default: () => [
+          ...Array.from({ length: 3 }, (_, i) => h(Item, { data: i, key: i })),
+          h(SurferPagination, null, {
+            bullet: ({ index }: PaginationBulletSlotProps) =>
+              (index === 1 ? null : h('button', { class: 'dot', 'data-index': index })) as VNode,
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('button.dot').length).toBe(2);
+    wrapper.unmount();
   });
 
   it('fraction type renders current/total', async () => {

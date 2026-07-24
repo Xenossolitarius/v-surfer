@@ -27,6 +27,7 @@ function installMatchMedia(matches: boolean) {
     restore() {
       window.matchMedia = original;
     },
+    listenerCount: () => listeners.size,
   };
 }
 
@@ -61,6 +62,15 @@ describe('usePrefersReducedMotion', () => {
     await flushPromises();
     expect(wrapper.text()).toBe('reduce');
     wrapper.unmount();
+  });
+
+  it('removes the change listener on unmount', async () => {
+    mm = installMatchMedia(false);
+    const wrapper = mount(Probe);
+    await flushPromises();
+    expect(mm.listenerCount()).toBe(1);
+    wrapper.unmount();
+    expect(mm.listenerCount()).toBe(0);
   });
 
   it('stays false when matchMedia is unavailable', async () => {

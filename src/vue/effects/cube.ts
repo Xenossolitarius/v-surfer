@@ -79,8 +79,9 @@ const KitEffectCube = defineComponent({
 
     /**
      * Publish effectClasses, virtualTranslate, paramOverrides.
-     * Uses shallow equality guards (mirroring the factory) to prevent spurious
-     * shallowRef writes that would re-trigger watchers in a "Maximum recursive updates" loop.
+     * effectClasses/virtualTranslate use inline shallow-equality guards; the paramOverrides
+     * write is delegated to applyEffectOverrides/clearEffectOverrides (effect-overrides.ts),
+     * which preserve foreign keys and return the same reference to skip no-op writes.
      */
     const publishEffect = (): void => {
       const nextClasses = ['v-surfer-cube', 'v-surfer-3d'];
