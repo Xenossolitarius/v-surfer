@@ -582,6 +582,24 @@ git commit -m "feat: Surfer respects prefers-reduced-motion (class + speed:0 ove
 
 ---
 
+### Task 3b: Effect `paramOverrides` merge-safety
+
+**Added mid-execution** after the Task 3 review found that effect modules
+wholesale-replace `host.paramOverrides` (a single shared ref also written by
+reduced-motion's `speed:0` and `changeDirection`'s `direction`), silently dropping
+the reduced-motion override whenever any effect is active. The CSS net still
+guarantees no visual motion, but the engine-consistency benefit is lost.
+
+**Files:** create `src/vue/effects/effect-overrides.ts` + `test/vue/effects/effect-overrides.test.ts`; modify `src/vue/effects/base.ts` and `src/vue/effects/cube.ts`; create `test/vue/reduced-motion-effects.test.ts`.
+
+**Fix:** effects track the keys they own and merge over foreign keys on publish
+(`applyEffectOverrides`) and strip only their own keys on unmount
+(`clearEffectOverrides`), instead of replacing the whole map / resetting to `{}`.
+
+Full brief with exact code: `.superpowers/sdd/task-3b-brief.md`.
+
+---
+
 ### Task 4: CSS safety-net rule in `core.css`
 
 **Files:**
