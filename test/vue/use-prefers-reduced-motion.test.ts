@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
-import { defineComponent, h, type ShallowRef } from 'vue';
+import { defineComponent, h } from 'vue';
 import { usePrefersReducedMotion } from '../../src/vue/use-prefers-reduced-motion';
 
 // Install a controllable matchMedia BEFORE mounting; returns a setter that flips
@@ -30,11 +30,13 @@ function installMatchMedia(matches: boolean) {
   };
 }
 
+// Render the composable's value into the DOM so the test observes it via text().
+// (Do NOT expose the ref and read wrapper.vm.prefers.value — @vue/test-utils
+// auto-unwraps an exposed ref on wrapper.vm, making `.value` undefined.)
 const Probe = defineComponent({
-  setup(_, { expose }) {
+  setup() {
     const prefers = usePrefersReducedMotion();
-    expose({ prefers });
-    return () => h('div');
+    return () => h('div', prefers.value ? 'reduce' : 'no-preference');
   },
 });
 
@@ -46,8 +48,7 @@ describe('usePrefersReducedMotion', () => {
     mm = installMatchMedia(true);
     const wrapper = mount(Probe);
     await flushPromises();
-    const prefers = (wrapper.vm as unknown as { prefers: ShallowRef<boolean> }).prefers;
-    expect(prefers.value).toBe(true);
+    expect(wrapper.text()).toBe('reduce');
     wrapper.unmount();
   });
 
@@ -55,11 +56,10 @@ describe('usePrefersReducedMotion', () => {
     mm = installMatchMedia(false);
     const wrapper = mount(Probe);
     await flushPromises();
-    const prefers = (wrapper.vm as unknown as { prefers: ShallowRef<boolean> }).prefers;
-    expect(prefers.value).toBe(false);
+    expect(wrapper.text()).toBe('no-preference');
     mm.set(true);
     await flushPromises();
-    expect(prefers.value).toBe(true);
+    expect(wrapper.text()).toBe('reduce');
     wrapper.unmount();
   });
 
@@ -69,8 +69,7 @@ describe('usePrefersReducedMotion', () => {
     delete window.matchMedia;
     const wrapper = mount(Probe);
     await flushPromises();
-    const prefers = (wrapper.vm as unknown as { prefers: ShallowRef<boolean> }).prefers;
-    expect(prefers.value).toBe(false);
+    expect(wrapper.text()).toBe('no-preference');
     wrapper.unmount();
     window.matchMedia = original;
   });
