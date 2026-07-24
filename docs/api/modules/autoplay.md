@@ -31,6 +31,7 @@ Passed as `<Autoplay>` props or via `:config="{ autoplay: { … } }"`.
 | `disableOnInteraction` | `boolean` | `false` | Stop permanently on user interaction |
 | `pauseOnMouseEnter` | `boolean` | `false` | Pause while hovered |
 | `waitForTransition` | `boolean` | `true` | Count the delay only after a transition ends |
+| `respectReducedMotion` | `boolean` | `true` | Stop auto-advancing while `prefers-reduced-motion` is active. Set `false` to keep autoplay running (transitions still snap). |
 
 ## Component props
 

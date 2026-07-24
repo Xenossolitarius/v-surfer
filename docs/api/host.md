@@ -40,6 +40,7 @@ All of these are `ComputedRef`/`ShallowRef` — read `.value`.
 | `slides` | `ComputedRef<…[]>` | Per-slide engine state |
 | `slidesGrid` / `snapGrid` / `slidesSizesGrid` | `ComputedRef<number[]>` | Layout grids (px) |
 | `enabled` | `ShallowRef<boolean>` | Interaction gate; drags don't start while `false` |
+| `reducedMotion` | `ShallowRef<boolean>` | The resolved reduced-motion state — `true` when the `<Surfer :reduced-motion>` prop is on **and** the OS signals `prefers-reduced-motion: reduce`. While `true`, the kit snaps transitions (via a `speed: 0` engine param override) and autoplay stops. Read it via `useSurfer()` to adapt your own UI; there is no corresponding event. |
 | `params` | `EngineParams` | Fully-resolved params (read-only) |
 | `width` / `height` | `number` | Container size in px (`0` before mount) |
 | `containerEl` / `wrapperEl` | `ShallowRef<HTMLElement \| null>` | Root + track elements |
