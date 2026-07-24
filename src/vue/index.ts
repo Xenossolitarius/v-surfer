@@ -2,7 +2,11 @@
 export { default as Surfer } from './surfer';
 export { default as Item } from './item';
 export { default as Navigation, NavigationModule } from './modules/navigation';
-export { default as Pagination, PaginationModule } from './modules/pagination';
+export {
+  default as Pagination,
+  PaginationModule,
+  type PaginationBulletSlotProps,
+} from './modules/pagination';
 export { default as Scrollbar, ScrollbarModule } from './modules/scrollbar';
 export { default as Keyboard, KeyboardModule } from './modules/keyboard';
 export { default as Mousewheel, MousewheelModule } from './modules/mousewheel';

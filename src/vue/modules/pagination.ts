@@ -1,5 +1,6 @@
 import {
   h,
+  cloneVNode,
   defineComponent,
   computed,
   onBeforeUnmount,
@@ -8,6 +9,7 @@ import {
   ref,
   watch,
   type PropType,
+  type SlotsType,
   type VNode,
 } from 'vue';
 import { defineSurferModule, injectHost, type ScopedEmit } from '../module-host';
@@ -48,6 +50,29 @@ export interface PaginationApi {
   emit: ScopedEmit<PaginationEvents>;
 }
 
+/**
+ * Scoped-slot props for the `#bullet` slot of `<SurferPagination>` (bullets type only).
+ * Invoked once per bullet; the component keeps owning the `.v-surfer-pagination` container
+ * (so paginationRender/Update + hideOnClick still work) and the loop-safe `goTo`, while the
+ * consumer supplies the bullet element — a `<button>` with its own classes / aria / i18n.
+ */
+export interface PaginationBulletSlotProps {
+  /** Zero-based bullet index, `0 … count - 1`. */
+  index: number;
+  /** True when this bullet maps to the active page. */
+  isActive: boolean;
+  /** Total bullet count (pages). */
+  count: number;
+  /** Navigate to this bullet's page. Loop-aware (mirrors the default bullet's click). */
+  goTo: (index: number) => void;
+  /**
+   * The default bullet class list for this index (`v-surfer-pagination-bullet`, plus
+   * `-active` when current). Spread it onto a custom bullet to keep the library's styling
+   * hooks and let `hideOnClick` recognise bullet clicks.
+   */
+  bulletClass: string[];
+}
+
 export const PaginationModule = defineSurferModule<PaginationConfig, PaginationEvents>()(
   'pagination',
   ({ emit }): PaginationApi => ({ emit }),
@@ -61,6 +86,10 @@ const SurferPagination = defineComponent({
     clickable: { type: Boolean, default: undefined },
     slidesPerGroup: { type: Number, default: undefined },
   },
+  slots: Object as SlotsType<{
+    /** Render one bullet (bullets type only). No slot → the default `<span>` bullet. */
+    bullet?: (props: PaginationBulletSlotProps) => VNode | VNode[];
+  }>,
   setup(props, ctx) {
     const host = injectHost();
     const cfg = host.config.pagination as PaginationConfig | undefined;
@@ -137,7 +166,10 @@ const SurferPagination = defineComponent({
           if (!cfg?.hideOnClick) return;
           const t = e.target;
           if (!(t instanceof Element)) return;
-          if (t.closest('.v-surfer-pagination-bullet')) return; // a bullet
+          // Ignore clicks anywhere inside the pagination — default bullets AND custom
+          // `#bullet` slot markup (which need not carry `v-surfer-pagination-bullet`), so a
+          // bullet click navigates without also toggling hide.
+          if (t.closest('.v-surfer-pagination')) return;
           if (t.closest('.v-surfer-button-prev, .v-surfer-button-next')) return; // a nav button
           if (hidden.value) emit('paginationShow');
           else emit('paginationHide');
@@ -171,13 +203,33 @@ const SurferPagination = defineComponent({
         ]);
       }
 
-      const bullets: VNode[] = m.bullets.map((i) =>
-        h('span', {
-          key: i,
-          class: paginationBulletClasses(i, m.current),
-          onClick: clickable() ? () => goTo(i) : undefined,
-        }),
-      );
+      // A `#bullet` slot hands the markup to the consumer (custom element, classes, aria,
+      // i18n) while this component keeps the container + loop-safe `goTo`. Keys are stamped
+      // here (the index list is stable) so the consumer needn't; a multi-root slot return is
+      // keyed per node. No slot → the frozen-parity default `<span>`.
+      const bulletSlot = ctx.slots.bullet;
+      const bullets: VNode[] = m.bullets.flatMap((i) => {
+        if (bulletSlot) {
+          const rendered = bulletSlot({
+            index: i,
+            isActive: i === m.current,
+            count: m.total,
+            goTo,
+            bulletClass: paginationBulletClasses(i, m.current),
+          });
+          const nodes = Array.isArray(rendered) ? rendered : [rendered];
+          return nodes.map((node, j) =>
+            cloneVNode(node, { key: nodes.length > 1 ? `${i}-${j}` : i }),
+          );
+        }
+        return [
+          h('span', {
+            key: i,
+            class: paginationBulletClasses(i, m.current),
+            onClick: clickable() ? () => goTo(i) : undefined,
+          }),
+        ];
+      });
       return h('div', { ref: rootEl, class: containerClass(m) }, bullets);
     };
   },

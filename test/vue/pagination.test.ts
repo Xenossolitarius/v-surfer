@@ -3,7 +3,10 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { h } from 'vue';
 import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
-import SurferPagination, { PaginationModule } from '../../src/vue/modules/pagination';
+import SurferPagination, {
+  PaginationModule,
+  type PaginationBulletSlotProps,
+} from '../../src/vue/modules/pagination';
 import type { ModuleHost } from '../../src/vue/module-host';
 
 function mountPagination(props: Record<string, unknown> = {}, count = 5) {
@@ -45,6 +48,47 @@ describe('pagination module + <SurferPagination>', () => {
     await wrapper.findAll('.v-surfer-pagination-bullet')[3].trigger('click');
     await flushPromises();
     expect(getHost().state.value.activeIndex).toBe(3);
+  });
+
+  it('#bullet slot renders custom bullets, drives the host, and reflects active', async () => {
+    let host: ModuleHost | null = null;
+    const wrapper = mount(Surfer, {
+      props: {
+        slidesPerView: 1,
+        spaceBetween: 0,
+        modules: [PaginationModule],
+        onReady: (h2: ModuleHost) => (host = h2),
+      },
+      slots: {
+        default: () => [
+          ...Array.from({ length: 3 }, (_, i) => h(Item, { data: i, key: i })),
+          h(SurferPagination, null, {
+            bullet: ({ index, isActive, count, goTo }: PaginationBulletSlotProps) =>
+              h('button', {
+                class: ['dot', isActive ? 'dot-active' : ''],
+                'data-index': index,
+                'data-count': count,
+                onClick: () => goTo(index),
+              }),
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+
+    // Consumer markup wins; the default <span> bullets are not rendered.
+    const dots = wrapper.findAll('button.dot');
+    expect(dots.length).toBe(3);
+    expect(dots[0].classes()).toContain('dot-active');
+    expect(wrapper.findAll('.v-surfer-pagination-bullet').length).toBe(0);
+    // Container is still owned by the component (events / hideOnClick unaffected).
+    expect(wrapper.find('.v-surfer-pagination').exists()).toBe(true);
+
+    // goTo from slot props drives the engine, and active reflects back.
+    await dots[2].trigger('click');
+    await flushPromises();
+    expect(host!.state.value.activeIndex).toBe(2);
+    expect(wrapper.findAll('button.dot')[2].classes()).toContain('dot-active');
   });
 
   it('fraction type renders current/total', async () => {
