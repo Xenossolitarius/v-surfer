@@ -1,4 +1,4 @@
-import { defineComponent, onMounted, onBeforeUnmount, watch, reactive } from 'vue';
+import { defineComponent, onMounted, onBeforeUnmount, watch, reactive, nextTick } from 'vue';
 import { defineSurferModule, injectHost, type ScopedEmit } from '../module-host';
 import { AutoplayController } from '../../headless/autoplay';
 import type { EngineState } from '../../headless/types';
@@ -11,6 +11,8 @@ export interface AutoplayConfig {
   disableOnInteraction?: boolean;
   pauseOnMouseEnter?: boolean;
   waitForTransition?: boolean;
+  /** When true (default), stop auto-advancing while host.reducedMotion is set. */
+  respectReducedMotion?: boolean;
 }
 
 export interface AutoplayTimeLeft {
@@ -77,6 +79,7 @@ const SurferAutoplay = defineComponent({
     disableOnInteraction: { type: Boolean, default: false },
     pauseOnMouseEnter: { type: Boolean, default: false },
     waitForTransition: { type: Boolean, default: true },
+    respectReducedMotion: { type: Boolean, default: true },
   },
   emits: [...AUTOPLAY_EVENT_NAMES],
   setup(props, ctx) {
@@ -99,6 +102,7 @@ const SurferAutoplay = defineComponent({
     let unsubscribe: (() => void) | undefined;
     let boundDoc: Document | undefined;
     let selfAdvancing = false;
+    let disposed = false;
     let pausedByTouch = false;
     let hovering = false;
     let prevActiveIndex = 0;
@@ -111,6 +115,15 @@ const SurferAutoplay = defineComponent({
     const edges = () => {
       const st = host.engine.state;
       return { isBeginning: st.isBeginning, isEnd: st.isEnd, slidesLength: st.slides.length };
+    };
+
+    // Autoplay runs only while enabled AND not suppressed by reduced motion. The
+    // escape hatch (respectReducedMotion=false) keeps autoplay running under
+    // reduced motion while transitions still snap (Surfer's speed:0 override).
+    const shouldRun = (): boolean => {
+      const enabled = cfg?.enabled ?? props.enabled ?? true;
+      const respects = cfg?.respectReducedMotion ?? props.respectReducedMotion ?? true;
+      return enabled && !(respects && (host.reducedMotion?.value ?? false));
     };
 
     const clearTimers = () => {
@@ -312,16 +325,26 @@ const SurferAutoplay = defineComponent({
         hostEl.addEventListener('pointerenter', onPointerEnter as EventListener);
         hostEl.addEventListener('pointerleave', onPointerLeave as EventListener);
       }
-      const enabled = cfg?.enabled ?? props.enabled ?? true;
-      if (enabled) begin();
+      // Defer the initial start decision one microtask: <SurferAutoplay> (a child) mounts
+      // BEFORE its parent <Surfer>, which only resolves host.reducedMotion in its own
+      // onMounted. A synchronous check here would begin() (and emit autoplayStart) under
+      // reduced motion before <Surfer> suppresses it. The watch(shouldRun) handles later
+      // toggles; the disposed guard covers a mount-then-immediate-unmount.
+      void nextTick(() => {
+        if (!disposed && shouldRun()) begin();
+      });
     });
 
-    watch(
-      () => cfg?.enabled ?? props.enabled ?? true,
-      (on) => (on ? begin() : end()),
-    );
+    watch(shouldRun, (run) => {
+      if (run) {
+        if (!controller?.running) begin();
+      } else {
+        end();
+      }
+    });
 
     onBeforeUnmount(() => {
+      disposed = true;
       end();
       unsubscribe?.();
       boundDoc?.removeEventListener('visibilitychange', onVisibility);

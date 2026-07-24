@@ -2,6 +2,7 @@ import { defineComponent, onMounted, onBeforeUnmount, watch } from 'vue';
 import { defineSurferModule, injectHost, type ModuleDef } from '../module-host';
 import type { ComputedSlide, EngineParamsInput } from '../../headless/types';
 import { ensureShadow, removeShadows } from './shadow';
+import { applyEffectOverrides, clearEffectOverrides } from './effect-overrides';
 
 export interface EffectCtx {
   axis: 'horizontal' | 'vertical';
@@ -84,6 +85,10 @@ export function defineEffectModule<P extends object>(
         return { ...descriptor.defaults, ...configEntry };
       };
 
+      // Keys this effect currently owns in host.paramOverrides — so re-publish/unmount
+      // touch only these and preserve foreign overrides (reduced-motion speed, direction).
+      let effectOwnedKeys: (keyof EngineParamsInput)[] = [];
+
       // Publish effectClasses, virtualTranslate, paramOverrides — guarded to avoid
       // unnecessary shallowRef writes that would re-trigger watchers in a loop.
       const publishEffect = (): void => {
@@ -106,20 +111,18 @@ export function defineEffectModule<P extends object>(
         }
 
         const nextOverrides = descriptor.paramOverrides(ctx, params);
-        // Shallow key/value comparison to avoid spurious writes
-        const prevOverrides = host.paramOverrides.value;
-        const prevKeys = Object.keys(prevOverrides) as (keyof EngineParamsInput)[];
-        const nextKeys = Object.keys(nextOverrides) as (keyof EngineParamsInput)[];
-        const overridesChanged =
-          prevKeys.length !== nextKeys.length ||
-          nextKeys.some(
-            (k) =>
-              (prevOverrides as Record<string, unknown>)[k] !==
-              (nextOverrides as Record<string, unknown>)[k],
-          );
-        if (overridesChanged) {
-          host.paramOverrides.value = nextOverrides;
+        // Merge our own keys over any FOREIGN overrides already present (reduced-motion
+        // `speed`, changeDirection `direction`, …) so they survive while this effect is
+        // active. applyEffectOverrides returns the same ref when nothing changed.
+        const mergedOverrides = applyEffectOverrides(
+          host.paramOverrides.value,
+          effectOwnedKeys,
+          nextOverrides,
+        );
+        if (mergedOverrides !== host.paramOverrides.value) {
+          host.paramOverrides.value = mergedOverrides;
         }
+        effectOwnedKeys = Object.keys(nextOverrides) as (keyof EngineParamsInput)[];
       };
 
       const apply = (): void => {
@@ -180,7 +183,11 @@ export function defineEffectModule<P extends object>(
       onBeforeUnmount(() => {
         host.effectClasses.value = [];
         host.virtualTranslate.value = false;
-        host.paramOverrides.value = {};
+        host.paramOverrides.value = clearEffectOverrides(
+          host.paramOverrides.value,
+          effectOwnedKeys,
+        );
+        effectOwnedKeys = [];
 
         // Clear per-slide imperative styles and shadow children injected by apply().
         // Vue does not manage these (they are written directly to the DOM), so nothing

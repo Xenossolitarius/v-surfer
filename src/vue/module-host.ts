@@ -107,6 +107,12 @@ export interface CoreHost {
   enabled: ShallowRef<boolean>;
   enable(): void;
   disable(): void;
+  /**
+   * Resolved `prefers-reduced-motion` state (Surfer's `reducedMotion` prop AND the
+   * OS media query). Read-only for consumers; written by <Surfer>. When true, the
+   * kit snaps transitions (via a `speed: 0` param override) and autoplay stops.
+   */
+  reducedMotion: ShallowRef<boolean>;
   containerEl: ShallowRef<HTMLElement | null>;
   wrapperEl: ShallowRef<HTMLElement | null>;
   slideEls: ShallowRef<(HTMLElement | null)[]>;
@@ -198,6 +204,7 @@ export function useSurferHost<const M extends ModuleList = []>(
   const effectClasses = shallowRef<string[]>([]);
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
   const enabled = shallowRef(true);
+  const reducedMotion = shallowRef(false);
 
   // Resolve the (possibly reactive) param entries to plain values. Keys whose
   // resolved value is undefined are omitted so engine defaults apply.
@@ -347,6 +354,7 @@ export function useSurferHost<const M extends ModuleList = []>(
       disable: () => {
         enabled.value = false;
       },
+      reducedMotion,
       containerEl,
       wrapperEl,
       slideEls,

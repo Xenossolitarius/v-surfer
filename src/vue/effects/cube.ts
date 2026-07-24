@@ -24,6 +24,7 @@ import {
   type CubeParams,
 } from '../../headless/effects/cube';
 import { ensureShadow, removeShadows } from './shadow';
+import { applyEffectOverrides, clearEffectOverrides } from './effect-overrides';
 import type { EffectCtx } from './base';
 
 const CUBE_DEFAULTS: CubeParams = {
@@ -73,10 +74,14 @@ const KitEffectCube = defineComponent({
       };
     };
 
+    // Keys this effect currently owns in host.paramOverrides (see effect-overrides.ts).
+    let effectOwnedKeys: (keyof EngineParamsInput)[] = [];
+
     /**
      * Publish effectClasses, virtualTranslate, paramOverrides.
-     * Uses shallow equality guards (mirroring the factory) to prevent spurious
-     * shallowRef writes that would re-trigger watchers in a "Maximum recursive updates" loop.
+     * effectClasses/virtualTranslate use inline shallow-equality guards; the paramOverrides
+     * write is delegated to applyEffectOverrides/clearEffectOverrides (effect-overrides.ts),
+     * which preserve foreign keys and return the same reference to skip no-op writes.
      */
     const publishEffect = (): void => {
       const nextClasses = ['v-surfer-cube', 'v-surfer-3d'];
@@ -99,19 +104,15 @@ const KitEffectCube = defineComponent({
         resistanceRatio: 0,
         centeredSlides: false,
       };
-      const prevOverrides = host.paramOverrides.value;
-      const prevKeys = Object.keys(prevOverrides) as (keyof EngineParamsInput)[];
-      const nextKeys = Object.keys(nextOverrides) as (keyof EngineParamsInput)[];
-      const overridesChanged =
-        prevKeys.length !== nextKeys.length ||
-        nextKeys.some(
-          (k) =>
-            (prevOverrides as Record<string, unknown>)[k] !==
-            (nextOverrides as Record<string, unknown>)[k],
-        );
-      if (overridesChanged) {
-        host.paramOverrides.value = nextOverrides;
+      const mergedOverrides = applyEffectOverrides(
+        host.paramOverrides.value,
+        effectOwnedKeys,
+        nextOverrides,
+      );
+      if (mergedOverrides !== host.paramOverrides.value) {
+        host.paramOverrides.value = mergedOverrides;
       }
+      effectOwnedKeys = Object.keys(nextOverrides) as (keyof EngineParamsInput)[];
     };
 
     /**
@@ -222,7 +223,8 @@ const KitEffectCube = defineComponent({
       // Reset host fields
       host.effectClasses.value = [];
       host.virtualTranslate.value = false;
-      host.paramOverrides.value = {};
+      host.paramOverrides.value = clearEffectOverrides(host.paramOverrides.value, effectOwnedKeys);
+      effectOwnedKeys = [];
 
       // Clean up injected cube shadow element
       const wrapperEl = host.wrapperEl.value;

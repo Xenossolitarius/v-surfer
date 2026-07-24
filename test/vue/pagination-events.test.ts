@@ -3,7 +3,10 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { h } from 'vue';
 import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
-import Pagination, { PaginationModule } from '../../src/vue/modules/pagination';
+import Pagination, {
+  PaginationModule,
+  type PaginationBulletSlotProps,
+} from '../../src/vue/modules/pagination';
 import { useSurferHost } from '../../src/vue/module-host';
 
 // Build the host (so a test can subscribe BEFORE mount — paginationRender fires on mount), and a
@@ -128,6 +131,43 @@ describe('pagination hideOnClick + show/hide', () => {
     expect(
       wrapper.find('.v-surfer-pagination').element.classList.contains('v-surfer-pagination-hidden'),
     ).toBe(false);
+    wrapper.unmount();
+    host.dispose();
+  });
+
+  it('does not toggle when a custom #bullet slot element is clicked (no bulletClass spread)', async () => {
+    const host = useSurferHost({
+      slidesPerView: 1,
+      spaceBetween: 0,
+      modules: [PaginationModule],
+      config: { pagination: { hideOnClick: true } },
+    });
+    const wrapper = mount(Surfer, {
+      attachTo: document.body,
+      props: { host },
+      slots: {
+        default: () => [
+          ...Array.from({ length: 3 }, (_, i) => h(Item, { data: i, key: i })),
+          h(Pagination, null, {
+            bullet: ({ index, goTo }: PaginationBulletSlotProps) =>
+              h('button', { class: 'dot', onClick: () => goTo(index) }),
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+    const fired: string[] = [];
+    host.on('paginationHide', () => fired.push('hide'));
+    host.on('paginationShow', () => fired.push('show'));
+    // A custom bullet that does NOT spread bulletClass — clicking it must navigate without
+    // toggling hide (the guard ignores any click inside .v-surfer-pagination).
+    wrapper.find('button.dot').element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(fired).toEqual([]);
+    expect(
+      wrapper.find('.v-surfer-pagination').element.classList.contains('v-surfer-pagination-hidden'),
+    ).toBe(false);
+    expect(host.state.value.activeIndex).toBe(0);
     wrapper.unmount();
     host.dispose();
   });

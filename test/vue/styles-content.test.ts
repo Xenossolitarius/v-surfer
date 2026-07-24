@@ -37,6 +37,14 @@ describe('core.css — re-homed + pruned', () => {
       expect(c, `should not contain ${dead}`).not.toContain(dead);
     }
   });
+
+  it('includes the reduced-motion transition-suppression rule', () => {
+    const c = css();
+    expect(c).toContain('.v-surfer-reduced-motion');
+    // The rule must zero the duration with !important so it beats inline styles.
+    const idx = c.indexOf('.v-surfer-reduced-motion');
+    expect(c.slice(idx)).toContain('transition-duration: 0ms !important');
+  });
 });
 
 describe('feature stylesheets — verbatim copies', () => {

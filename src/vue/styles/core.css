@@ -54,6 +54,22 @@
   align-items: flex-start;
   transition-property: transform, height;
 }
+/* Reduced motion: snap every transition instantly. JS gates this via the
+   v-surfer-reduced-motion class (so the reducedMotion prop can disable it) and
+   also forces speed:0 on the engine; this rule is the safety net that neutralizes
+   any explicit per-call speed a module or app passes. !important beats the inline
+   transition-duration the wrapper and effects apply. */
+.v-surfer-reduced-motion,
+.v-surfer-reduced-motion .v-surfer-wrapper,
+.v-surfer-reduced-motion .v-surfer-slide,
+.v-surfer-reduced-motion .v-surfer-slide-shadow,
+.v-surfer-reduced-motion .v-surfer-slide-shadow-left,
+.v-surfer-reduced-motion .v-surfer-slide-shadow-right,
+.v-surfer-reduced-motion .v-surfer-slide-shadow-top,
+.v-surfer-reduced-motion .v-surfer-slide-shadow-bottom,
+.v-surfer-reduced-motion .v-surfer-cube-shadow {
+  transition-duration: 0ms !important;
+}
 /* 3D Effects */
 .v-surfer-3d.v-surfer-css-mode .v-surfer-wrapper {
   perspective: 1200px;

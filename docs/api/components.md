@@ -21,6 +21,7 @@ These are kit / DOM-glue props, not engine params.
 | `tag` | `string` | `'div'` | Container element tag |
 | `wrapperTag` | `string` | `'div'` | Wrapper element tag |
 | `grabCursor` | `boolean` | `false` | Show the grab cursor |
+| `reducedMotion` | `boolean` | `true` | When the OS signals `prefers-reduced-motion: reduce`, snap all slide/effect transitions instantly and stop autoplay. Set `false` to opt out. |
 | `focusableElements` | `string` | `'input, select, option, textarea, button, video, label'` | Selector a gesture must not hijack |
 | `noSwiping` | `boolean \| object` | `true` | Disable swiping on matching elements |
 | `noSwipingClass` | `string` | `'v-surfer-no-swiping'` | Class for `noSwiping` |

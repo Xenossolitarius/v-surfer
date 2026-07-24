@@ -1,6 +1,8 @@
 import {
   h,
   watch,
+  watchEffect,
+  computed,
   defineComponent,
   onMounted,
   onUpdated,
@@ -23,6 +25,7 @@ import { renderTransform, type Direction } from '../headless/direction';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
 import { autoHeightTargetIndices } from '../headless/auto-height';
 import { CORE_EVENT_NAMES } from './core-events';
+import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 import type {
   EngineParamsInput,
   LoopInput,
@@ -119,6 +122,10 @@ const Surfer = defineComponent({
     wrapperTag: { type: String, default: 'div' },
     onReady: { type: Function, default: undefined },
     grabCursor: { type: Boolean, default: false },
+    // When true (default), snap transitions and stop autoplay while the OS
+    // signals prefers-reduced-motion. Toggles the v-surfer-reduced-motion class
+    // and a speed:0 engine param override. A behavior prop, not an engine param.
+    reducedMotion: { type: Boolean, default: true },
     // DOM-glue, not an engine param: the engine is DOM-free and never sees e.target /
     // document.activeElement. A CSS selector for controls a gesture must not hijack —
     // dragging on a focused match drives the control instead of swiping. Mirrors the
@@ -195,6 +202,27 @@ const Surfer = defineComponent({
       coreEmit,
       enabled,
     } = host;
+
+    // Prefers-reduced-motion: resolved state = the reducedMotion prop AND the OS
+    // media query. Mirrored onto the host (read-only for consumers + modules), and
+    // driving a reactive `speed: 0` param override so the engine itself snaps every
+    // transition (never entering `animating`); the v-surfer-reduced-motion class
+    // (added in render) is the CSS safety net for explicit per-call speeds.
+    const prefersReducedMotion = usePrefersReducedMotion();
+    const reducedMotionActive = computed(() => props.reducedMotion && prefersReducedMotion.value);
+    watchEffect(() => {
+      host.reducedMotion.value = reducedMotionActive.value;
+    });
+    watch(
+      reducedMotionActive,
+      (active) => {
+        const overrides = { ...host.paramOverrides.value };
+        if (active) overrides.speed = 0;
+        else delete overrides.speed;
+        host.paramOverrides.value = overrides;
+      },
+      { immediate: true },
+    );
 
     // Forward only CORE events from the host bus to Vue emit (engine events + DOM touch/resize
     // both land on the bus). Module events are NOT forwarded here — component separation.
@@ -696,7 +724,11 @@ const Surfer = defineComponent({
         {
           ref: containerEl,
           dir: props.rtl ? 'rtl' : undefined,
-          class: [...surferContainerClassNames(state.value), ...effectClasses.value],
+          class: [
+            ...surferContainerClassNames(state.value),
+            ...(reducedMotionActive.value ? ['v-surfer-reduced-motion'] : []),
+            ...effectClasses.value,
+          ],
           style: {
             overflow: 'hidden',
             userSelect: 'none',
