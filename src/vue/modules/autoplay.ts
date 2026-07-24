@@ -11,6 +11,8 @@ export interface AutoplayConfig {
   disableOnInteraction?: boolean;
   pauseOnMouseEnter?: boolean;
   waitForTransition?: boolean;
+  /** When true (default), stop auto-advancing while host.reducedMotion is set. */
+  respectReducedMotion?: boolean;
 }
 
 export interface AutoplayTimeLeft {
@@ -77,6 +79,7 @@ const SurferAutoplay = defineComponent({
     disableOnInteraction: { type: Boolean, default: false },
     pauseOnMouseEnter: { type: Boolean, default: false },
     waitForTransition: { type: Boolean, default: true },
+    respectReducedMotion: { type: Boolean, default: true },
   },
   emits: [...AUTOPLAY_EVENT_NAMES],
   setup(props, ctx) {
@@ -111,6 +114,15 @@ const SurferAutoplay = defineComponent({
     const edges = () => {
       const st = host.engine.state;
       return { isBeginning: st.isBeginning, isEnd: st.isEnd, slidesLength: st.slides.length };
+    };
+
+    // Autoplay runs only while enabled AND not suppressed by reduced motion. The
+    // escape hatch (respectReducedMotion=false) keeps autoplay running under
+    // reduced motion while transitions still snap (Surfer's speed:0 override).
+    const shouldRun = (): boolean => {
+      const enabled = cfg?.enabled ?? props.enabled ?? true;
+      const respects = cfg?.respectReducedMotion ?? props.respectReducedMotion ?? true;
+      return enabled && !(respects && (host.reducedMotion?.value ?? false));
     };
 
     const clearTimers = () => {
@@ -312,14 +324,16 @@ const SurferAutoplay = defineComponent({
         hostEl.addEventListener('pointerenter', onPointerEnter as EventListener);
         hostEl.addEventListener('pointerleave', onPointerLeave as EventListener);
       }
-      const enabled = cfg?.enabled ?? props.enabled ?? true;
-      if (enabled) begin();
+      if (shouldRun()) begin();
     });
 
-    watch(
-      () => cfg?.enabled ?? props.enabled ?? true,
-      (on) => (on ? begin() : end()),
-    );
+    watch(shouldRun, (run) => {
+      if (run) {
+        if (!controller?.running) begin();
+      } else {
+        end();
+      }
+    });
 
     onBeforeUnmount(() => {
       end();
