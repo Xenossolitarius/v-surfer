@@ -68,7 +68,7 @@ export interface PaginationBulletSlotProps {
   /**
    * The default bullet class list for this index (`v-surfer-pagination-bullet`, plus
    * `-active` when current). Spread it onto a custom bullet to keep the library's styling
-   * hooks and let `hideOnClick` recognise bullet clicks.
+   * hooks.
    */
   bulletClass: string[];
 }
@@ -170,7 +170,9 @@ const SurferPagination = defineComponent({
           // `#bullet` slot markup (which need not carry `v-surfer-pagination-bullet`), so a
           // bullet click navigates without also toggling hide.
           if (t.closest('.v-surfer-pagination')) return;
-          if (t.closest('.v-surfer-button-prev, .v-surfer-button-next')) return; // a nav button
+          // a nav button — the whole navigation container, so custom `#prev`/`#next` slot
+          // buttons (which need not carry the button classes) are covered too.
+          if (t.closest('.v-surfer-navigation')) return;
           if (hidden.value) emit('paginationShow');
           else emit('paginationHide');
           hidden.value = !hidden.value;

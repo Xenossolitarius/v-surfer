@@ -41,7 +41,38 @@ Passed as `<Pagination>` props or via `:config="{ pagination: { … } }"`.
 
 ## Slots
 
-No slots.
+The `#bullet` slot (bullets type only) is optional. With no slot, the default `<span>` bullet is rendered. When you provide it, you supply each bullet's element (invoked once per bullet); the component keeps owning the `.v-surfer-pagination` container, the loop-aware `goTo`, keys, and the render/update + `hideOnClick` lifecycle.
+
+| Slot | Slot props | Renders |
+| --- | --- | --- |
+| `#bullet` | `PaginationBulletSlotProps` | One bullet (invoked once per bullet) |
+
+`PaginationBulletSlotProps`:
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `index` | `number` | Zero-based bullet index (`0 … count - 1`) |
+| `isActive` | `boolean` | `true` when this bullet maps to the active page |
+| `count` | `number` | Total bullet count (pages) |
+| `goTo` | `(index: number) => void` | Navigate to this bullet's page. Loop-aware |
+| `bulletClass` | `string[]` | The default bullet class list (`v-surfer-pagination-bullet`, plus `-active`). Spread it to keep the library's styling hooks |
+
+```vue
+<template>
+  <Surfer :modules="[PaginationModule]" :slides-per-view="1">
+    <Item v-for="n in 5" :key="n">Slide {{ n }}</Item>
+    <Pagination>
+      <template #bullet="{ index, isActive, goTo }">
+        <button
+          :class="['dot', { 'dot-active': isActive }]"
+          :aria-label="`Go to slide ${index + 1}`"
+          @click="goTo(index)"
+        />
+      </template>
+    </Pagination>
+  </Surfer>
+</template>
+```
 
 ## Host API
 
