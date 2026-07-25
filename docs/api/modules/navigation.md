@@ -40,7 +40,36 @@ Passed as `<Navigation>` props or via `:config="{ navigation: { … } }"`.
 
 ## Slots
 
-No slots.
+Both slots are optional and apply per button. With no slot, the default `<button>` (with `prevText` / `nextText`) is rendered. When you provide a slot you supply the whole button element; the component keeps owning the `.v-surfer-navigation` container, the edge-guarded `navigate` handler, and the `hideOnClick` show/hide lifecycle.
+
+| Slot | Slot props | Renders |
+| --- | --- | --- |
+| `#prev` | `NavigationButtonSlotProps` | The prev button |
+| `#next` | `NavigationButtonSlotProps` | The next button |
+
+`NavigationButtonSlotProps`:
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `disabled` | `boolean` | `true` at a disabled edge (no slide that way, and not loop/rewind) |
+| `navigate` | `() => void` | Navigate in this button's direction. Edge-guarded — a no-op at the disabled edge |
+| `buttonClass` | `string[]` | The default button class list (`v-surfer-button-prev`/`-next`, plus `-disabled` at the edge and the hidden class). Spread it to keep the library's styling hooks |
+
+```vue
+<template>
+  <Surfer :modules="[NavigationModule]" :slides-per-view="1">
+    <Item v-for="n in 5" :key="n">Slide {{ n }}</Item>
+    <Navigation>
+      <template #prev="{ disabled, navigate, buttonClass }">
+        <button :class="buttonClass" :disabled="disabled" aria-label="Previous slide" @click="navigate">‹</button>
+      </template>
+      <template #next="{ disabled, navigate, buttonClass }">
+        <button :class="buttonClass" :disabled="disabled" aria-label="Next slide" @click="navigate">›</button>
+      </template>
+    </Navigation>
+  </Surfer>
+</template>
+```
 
 ## Host API
 

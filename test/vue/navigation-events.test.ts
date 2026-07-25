@@ -3,7 +3,10 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { h } from 'vue';
 import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
-import Navigation, { NavigationModule } from '../../src/vue/modules/navigation';
+import Navigation, {
+  NavigationModule,
+  type NavigationButtonSlotProps,
+} from '../../src/vue/modules/navigation';
 import { useSurferHost } from '../../src/vue/module-host';
 
 function mountNav(hostExtra: Record<string, unknown> = {}) {
@@ -99,6 +102,42 @@ describe('navigation hideOnClick + show/hide', () => {
         'v-surfer-button-hidden',
       ),
     ).toBe(false);
+    wrapper.unmount();
+    host.dispose();
+  });
+
+  it('does not toggle when a custom #next slot button is clicked (no buttonClass spread)', async () => {
+    const host = useSurferHost({
+      slidesPerView: 1,
+      spaceBetween: 0,
+      modules: [NavigationModule],
+      config: { navigation: { hideOnClick: true } },
+    });
+    const wrapper = mount(Surfer, {
+      attachTo: document.body,
+      props: { host },
+      slots: {
+        default: () => [
+          ...Array.from({ length: 3 }, (_, i) => h(Item, { data: i, key: i })),
+          h(Navigation, null, {
+            next: ({ navigate }: NavigationButtonSlotProps) =>
+              h('button', { class: 'my-next', onClick: navigate }, 'N'),
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+    const fired: string[] = [];
+    host.on('navigationHide', () => fired.push('hide'));
+    host.on('navigationShow', () => fired.push('show'));
+    // A custom button that does NOT spread buttonClass — clicking it must navigate without
+    // toggling hide (the guard ignores any click inside .v-surfer-navigation).
+    wrapper
+      .find('button.my-next')
+      .element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(fired).toEqual([]);
+    expect(host.state.value.activeIndex).toBe(1);
     wrapper.unmount();
     host.dispose();
   });

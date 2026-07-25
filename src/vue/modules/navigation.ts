@@ -1,4 +1,13 @@
-import { h, defineComponent, computed, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  h,
+  defineComponent,
+  computed,
+  onBeforeUnmount,
+  ref,
+  watch,
+  type SlotsType,
+  type VNode,
+} from 'vue';
 import { defineSurferModule, injectHost, type ScopedEmit } from '../module-host';
 import {
   navigationModel,
@@ -34,6 +43,25 @@ export interface NavigationApi {
   emit: ScopedEmit<NavigationEvents>;
 }
 
+/**
+ * Scoped-slot props for the `#prev` / `#next` slots of `<SurferNavigation>`. Each slot is
+ * invoked once; the component keeps owning the `.v-surfer-navigation` container, the
+ * edge-guarded `navigate` handler, and the `hideOnClick` show/hide lifecycle, while the
+ * consumer supplies the button element (icon, aria-label, i18n, …).
+ */
+export interface NavigationButtonSlotProps {
+  /** True when this button is at a disabled edge (no slide that way, and not loop/rewind). */
+  disabled: boolean;
+  /** Navigate in this button's direction. Edge-guarded: a no-op at the disabled edge. */
+  navigate: () => void;
+  /**
+   * The default button class list (`v-surfer-button-prev`/`-next`, plus `-disabled` at the
+   * edge and the hidden class while `hideOnClick`-hidden). Spread it onto a custom button to
+   * keep the library's styling hooks.
+   */
+  buttonClass: string[];
+}
+
 /** Module: contributes typed host.config.navigation + exposes the scoped emitter via its Api. */
 export const NavigationModule = defineSurferModule<NavigationConfig, NavigationEvents>()(
   'navigation',
@@ -47,6 +75,12 @@ const SurferNavigation = defineComponent({
     prevText: { type: String, default: undefined },
     nextText: { type: String, default: undefined },
   },
+  slots: Object as SlotsType<{
+    /** Render the prev button. No slot → the default `<button>`. */
+    prev?: (props: NavigationButtonSlotProps) => VNode | VNode[];
+    /** Render the next button. No slot → the default `<button>`. */
+    next?: (props: NavigationButtonSlotProps) => VNode | VNode[];
+  }>,
   setup(props, ctx) {
     const host = injectHost();
     const cfg = host.config.navigation as NavigationConfig | undefined;
@@ -94,7 +128,10 @@ const SurferNavigation = defineComponent({
           if (!cfg?.hideOnClick) return;
           const t = e.target;
           if (!(t instanceof Element)) return;
-          if (t.closest('.v-surfer-button-prev, .v-surfer-button-next')) return; // a nav button
+          // Ignore clicks anywhere inside the navigation — default buttons AND custom
+          // `#prev`/`#next` slot markup (which need not carry the button classes), so a
+          // button click navigates without also toggling hide.
+          if (t.closest('.v-surfer-navigation')) return;
           if (t.closest('.v-surfer-pagination')) return; // clickable pagination
           if (hidden.value) emit('navigationShow');
           else emit('navigationHide');
@@ -118,19 +155,35 @@ const SurferNavigation = defineComponent({
       emit('navigationNext');
     };
 
-    return () =>
-      h('div', { class: 'v-surfer-navigation' }, [
-        h(
-          'button',
-          { class: prevClasses.value, type: 'button', onClick: onPrev },
-          cfg?.prevText ?? props.prevText ?? '',
-        ),
-        h(
-          'button',
-          { class: nextClasses.value, type: 'button', onClick: onNext },
-          cfg?.nextText ?? props.nextText ?? '',
-        ),
-      ]);
+    return () => {
+      const m = model.value;
+      // A `#prev` / `#next` slot hands the button markup to the consumer (icon, aria, i18n)
+      // while this component keeps the container, the edge-guarded navigate handler, and the
+      // hideOnClick lifecycle. No slot → the frozen-parity default `<button>` with text.
+      const prevNode = ctx.slots.prev
+        ? ctx.slots.prev({
+            disabled: m.prevDisabled,
+            navigate: onPrev,
+            buttonClass: prevClasses.value,
+          })
+        : h(
+            'button',
+            { class: prevClasses.value, type: 'button', onClick: onPrev },
+            cfg?.prevText ?? props.prevText ?? '',
+          );
+      const nextNode = ctx.slots.next
+        ? ctx.slots.next({
+            disabled: m.nextDisabled,
+            navigate: onNext,
+            buttonClass: nextClasses.value,
+          })
+        : h(
+            'button',
+            { class: nextClasses.value, type: 'button', onClick: onNext },
+            cfg?.nextText ?? props.nextText ?? '',
+          );
+      return h('div', { class: 'v-surfer-navigation' }, [prevNode, nextNode]);
+    };
   },
 });
 

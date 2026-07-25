@@ -1,7 +1,11 @@
 // Public entry for the DOM-free-engine Vue kit (built to dist/vue.mjs).
 export { default as Surfer } from './surfer';
 export { default as Item } from './item';
-export { default as Navigation, NavigationModule } from './modules/navigation';
+export {
+  default as Navigation,
+  NavigationModule,
+  type NavigationButtonSlotProps,
+} from './modules/navigation';
 export {
   default as Pagination,
   PaginationModule,
