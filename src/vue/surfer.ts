@@ -468,6 +468,7 @@ const Surfer = defineComponent({
       }
       activePointerId = e.pointerId;
       pointerDownTarget = e.target;
+      bindDragListeners();
       engine.pointerStart({ x: e.clientX, y: e.clientY, time: e.timeStamp });
       firstMoveEmitted = false;
       coreEmit('touchStart', e);
@@ -524,6 +525,28 @@ const Surfer = defineComponent({
         }
       }
       applyGrabCursor(false);
+      unbindDragListeners();
+    };
+
+    // Document pointer listeners are DRAG-SCOPED: attached when a gesture is accepted
+    // (onPointerDown) and detached on pointerup/pointercancel/unmount. A page can mount
+    // dozens of surfers (lobby rows); permanent per-instance document listeners would
+    // all be invoked on every pointer move anywhere on the page, so idle cost must be
+    // zero — only the instance that owns the active drag listens, and only while it drags.
+    let dragListenersBound = false;
+    const bindDragListeners = (): void => {
+      if (dragListenersBound || !boundDoc) return;
+      boundDoc.addEventListener('pointermove', onPointerMove);
+      boundDoc.addEventListener('pointerup', onPointerUp);
+      boundDoc.addEventListener('pointercancel', onPointerUp);
+      dragListenersBound = true;
+    };
+    const unbindDragListeners = (): void => {
+      if (!dragListenersBound || !boundDoc) return;
+      boundDoc.removeEventListener('pointermove', onPointerMove);
+      boundDoc.removeEventListener('pointerup', onPointerUp);
+      boundDoc.removeEventListener('pointercancel', onPointerUp);
+      dragListenersBound = false;
     };
     // preventClicks (port of events/onClick.ts): a click synthesized by the browser at the
     // end of a swipe is suppressed. allowClick/animating come from the engine snapshot.
@@ -652,12 +675,9 @@ const Surfer = defineComponent({
         observer.observe(containerEl.value);
       }
       syncWindowResize();
+      // Resolved here for the focusable/activeElement checks; drag listeners attach
+      // per-gesture (bindDragListeners), never at mount.
       boundDoc = containerEl.value?.ownerDocument;
-      if (boundDoc) {
-        boundDoc.addEventListener('pointermove', onPointerMove);
-        boundDoc.addEventListener('pointerup', onPointerUp);
-        boundDoc.addEventListener('pointercancel', onPointerUp);
-      }
       if (typeof props.onReady === 'function') (props.onReady as (h: ModuleHost) => void)(host);
     });
 
@@ -675,12 +695,8 @@ const Surfer = defineComponent({
       }
       observer?.disconnect();
       offForwarders.forEach((off) => off());
-      if (boundDoc) {
-        boundDoc.removeEventListener('pointermove', onPointerMove);
-        boundDoc.removeEventListener('pointerup', onPointerUp);
-        boundDoc.removeEventListener('pointercancel', onPointerUp);
-        boundDoc = undefined;
-      }
+      unbindDragListeners(); // no-op unless unmounted mid-drag
+      boundDoc = undefined;
       // If we built the host (no :host prop), dispose its module scope.
       if (!props.host) host.dispose();
     });

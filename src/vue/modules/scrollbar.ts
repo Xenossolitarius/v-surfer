@@ -88,6 +88,7 @@ const SurferScrollbar = defineComponent({
     const onPointerDown = (e: PointerEvent): void => {
       if (!draggable() || activePointerId !== null) return;
       activePointerId = e.pointerId;
+      bindDragListeners();
       e.preventDefault();
       host.engine.setProgress(progressFromEvent(e));
       emit('scrollbarDragStart', e);
@@ -104,6 +105,25 @@ const SurferScrollbar = defineComponent({
       // reads engine state sees the pre-snap index — match that order.
       emit('scrollbarDragEnd', e);
       if (snapOnRelease()) host.engine.slideToClosest();
+      unbindDragListeners();
+    };
+
+    // Drag-scoped document listeners (same pattern as <Surfer>): attached only while a
+    // track drag is active, so N mounted scrollbars cost zero idle document listeners.
+    let dragListenersBound = false;
+    const bindDragListeners = (): void => {
+      if (dragListenersBound || !boundDoc) return;
+      boundDoc.addEventListener('pointermove', onPointerMove);
+      boundDoc.addEventListener('pointerup', onPointerUp);
+      boundDoc.addEventListener('pointercancel', onPointerUp);
+      dragListenersBound = true;
+    };
+    const unbindDragListeners = (): void => {
+      if (!dragListenersBound || !boundDoc) return;
+      boundDoc.removeEventListener('pointermove', onPointerMove);
+      boundDoc.removeEventListener('pointerup', onPointerUp);
+      boundDoc.removeEventListener('pointercancel', onPointerUp);
+      dragListenersBound = false;
     };
 
     onMounted(() => {
@@ -113,21 +133,12 @@ const SurferScrollbar = defineComponent({
         observer.observe(trackRef.value);
       }
       boundDoc = host.containerEl.value?.ownerDocument;
-      if (boundDoc) {
-        boundDoc.addEventListener('pointermove', onPointerMove);
-        boundDoc.addEventListener('pointerup', onPointerUp);
-        boundDoc.addEventListener('pointercancel', onPointerUp);
-      }
     });
 
     onBeforeUnmount(() => {
       observer?.disconnect();
-      if (boundDoc) {
-        boundDoc.removeEventListener('pointermove', onPointerMove);
-        boundDoc.removeEventListener('pointerup', onPointerUp);
-        boundDoc.removeEventListener('pointercancel', onPointerUp);
-        boundDoc = undefined;
-      }
+      unbindDragListeners(); // no-op unless unmounted mid-drag
+      boundDoc = undefined;
     });
 
     return () => {

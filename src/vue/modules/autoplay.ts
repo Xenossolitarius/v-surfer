@@ -329,9 +329,11 @@ const SurferAutoplay = defineComponent({
       // BEFORE its parent <Surfer>, which only resolves host.reducedMotion in its own
       // onMounted. A synchronous check here would begin() (and emit autoplayStart) under
       // reduced motion before <Surfer> suppresses it. The watch(shouldRun) handles later
-      // toggles; the disposed guard covers a mount-then-immediate-unmount.
+      // toggles; the disposed guard covers a mount-then-immediate-unmount. The running
+      // guard (same as the watch's) covers a shouldRun flip in between — without it,
+      // the watch and this deferred check would both begin() and double-emit.
       void nextTick(() => {
-        if (!disposed && shouldRun()) begin();
+        if (!disposed && shouldRun() && !controller?.running) begin();
       });
     });
 
