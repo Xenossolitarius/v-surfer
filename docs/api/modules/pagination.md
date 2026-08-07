@@ -57,6 +57,7 @@ The `#bullet` slot (bullets type only) is optional. With no slot, the default `<
 | `index` | `number` | Zero-based bullet index (`0 … count - 1`) |
 | `isActive` | `boolean` | `true` when this bullet maps to the active page |
 | `count` | `number` | Total bullet count (pages) |
+| `realIndex` | `number` | The active REAL slide index — lets duplicated-slide loops render logical dots via `realIndex % N` (see [Loop & Few Slides](/guide/loop)) |
 | `goTo` | `(index: number) => void` | Navigate to this bullet's page. Loop-aware |
 | `bulletClass` | `string[]` | The default bullet class list (`v-surfer-pagination-bullet`, plus `-active`). Spread it to keep the library's styling hooks |
 

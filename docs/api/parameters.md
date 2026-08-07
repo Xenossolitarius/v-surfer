@@ -33,7 +33,7 @@ Behavioral (non-engine) props — `host`, `modules`, `config`, `onReady`, `tag`,
 | `slidesPerGroup` | `number` | `1` | Slides advanced per swipe/navigation |
 | `slidesPerGroupSkip` | `number` | `0` | Leading slides that advance one at a time |
 | `slidesPerGroupAuto` | `boolean` | `false` | Derive the group size from the visible count |
-| `normalizeSlideIndex` | `boolean` | `true` | Report the active index normalized for loop clones |
+| `normalizeSlideIndex` | `boolean` | `true` | Report the active index normalized to the real slide under loop rotation |
 
 ## Centering
 
@@ -48,9 +48,11 @@ Behavioral (non-engine) props — `host`, `modules`, `config`, `onReady`, `tag`,
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `loop` | `boolean \| object` | `false` | Infinite looping (object form below) |
-| `loopAdditionalSlides` | `number` | `0` | Extra clones rendered on each side |
+| `loopAdditionalSlides` | `number` | `0` | Extra REAL slides kept in the rotation buffer — raises the [minimum slide count](/guide/loop), duplicates nothing |
 | `loopPreventsSliding` | `boolean` | `true` | Block navigation during a loop fix |
 | `rewind` | `boolean` | `false` | At an edge, wrap to the other end instead of stopping |
+
+Loop mode needs enough real slides for the visible span plus a rotation buffer; below that minimum, rotation is disabled with a console warning. See [Loop & Few Slides](/guide/loop).
 
 ## Virtual
 

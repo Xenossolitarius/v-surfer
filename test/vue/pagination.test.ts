@@ -91,6 +91,53 @@ describe('pagination module + <SurferPagination>', () => {
     expect(wrapper.findAll('button.dot')[2].classes()).toContain('dot-active');
   });
 
+  it('#bullet slot exposes realIndex for logical-dot mapping over duplicated slides', async () => {
+    // Duplicated-slides loop recipe: 3 logical slides rendered twice (6 real) to satisfy
+    // the loop minimum; the slot renders only 3 logical dots and maps activity through
+    // realIndex % 3 (see docs guide "Looping with few slides").
+    const LOGICAL = 3;
+    let host: ModuleHost | null = null;
+    const wrapper = mount(Surfer, {
+      props: {
+        slidesPerView: 1,
+        spaceBetween: 0,
+        loop: true,
+        speed: 0,
+        modules: [PaginationModule],
+        onReady: (h2: ModuleHost) => (host = h2),
+      },
+      slots: {
+        default: () => [
+          ...Array.from({ length: LOGICAL * 2 }, (_, i) => h(Item, { data: i, key: i })),
+          h(SurferPagination, null, {
+            bullet: ({ index, realIndex }: PaginationBulletSlotProps) =>
+              (index < LOGICAL
+                ? h('button', {
+                    class: ['dot', realIndex % LOGICAL === index ? 'dot-active' : ''],
+                    'data-real': realIndex,
+                  })
+                : null) as VNode,
+          }),
+        ],
+      },
+    });
+    await flushPromises();
+
+    let dots = wrapper.findAll('button.dot');
+    expect(dots.length).toBe(LOGICAL);
+    expect(dots[0].attributes('data-real')).toBe('0');
+    expect(dots[0].classes()).toContain('dot-active');
+
+    // Move to the second COPY of logical slide 1 (real index 4): the slot must see the
+    // updated realIndex and light the logical dot, not a duplicate's.
+    host!.engine.slideToLoop(4, { speed: 0 });
+    await flushPromises();
+    dots = wrapper.findAll('button.dot');
+    expect(dots[0].attributes('data-real')).toBe('4');
+    expect(dots[1].classes()).toContain('dot-active');
+    wrapper.unmount();
+  });
+
   it('#bullet slot returning null for an index renders no bullet there and does not throw', async () => {
     const wrapper = mount(Surfer, {
       props: { slidesPerView: 1, spaceBetween: 0, modules: [PaginationModule] },

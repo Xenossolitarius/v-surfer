@@ -42,6 +42,7 @@ export default defineConfig({
             { text: 'Components', link: '/guide/components' },
             { text: 'Modules', link: '/guide/modules' },
             { text: 'Effects', link: '/guide/effects' },
+            { text: 'Loop & Few Slides', link: '/guide/loop' },
             { text: 'Composables', link: '/guide/composables' },
             { text: 'Events', link: '/guide/events' },
             { text: 'Styling', link: '/guide/styling' },

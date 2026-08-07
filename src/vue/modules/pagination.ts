@@ -63,6 +63,13 @@ export interface PaginationBulletSlotProps {
   isActive: boolean;
   /** Total bullet count (pages). */
   count: number;
+  /**
+   * The active REAL slide index (`state.realIndex`). Lets a consumer who duplicated
+   * slides to satisfy the loop minimum render logical dots instead: with N distinct
+   * slides rendered k times, show only `index < N` bullets and mark active via
+   * `realIndex % N === index` (see the "Looping with few slides" guide).
+   */
+  realIndex: number;
   /** Navigate to this bullet's page. Loop-aware (mirrors the default bullet's click). */
   goTo: (index: number) => void;
   /**
@@ -219,6 +226,7 @@ const SurferPagination = defineComponent({
             index: i,
             isActive: i === m.current,
             count: m.total,
+            realIndex: host.state.value.realIndex,
             goTo,
             bulletClass: paginationBulletClasses(i, m.current),
           });
