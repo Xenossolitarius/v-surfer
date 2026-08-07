@@ -1,6 +1,6 @@
 {
   "name": "v-surfer-src",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "DOM-free headless slider engine with a Vue 3 component kit and Nuxt module",
   "type": "module",
   "scripts": {
