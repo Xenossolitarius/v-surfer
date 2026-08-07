@@ -335,10 +335,17 @@ const Surfer = defineComponent({
       }
     };
 
+    // The RESOLVED cssMode — engine params after breakpoint merge — not the raw prop.
+    // Every DOM-glue decision (wrapper styles, handler attachment, scroll targets) keys
+    // off this so a breakpoint like `{ 1024: { cssMode: false } }` flips the whole
+    // rendering mode, not just the engine internals. Raw props.cssMode is only read
+    // by the engine param forwarding.
+    const cssModeActive = computed(() => state.value.layout.cssMode);
+
     const applyGrabCursor = (moving: boolean): void => {
       const el = wrapperEl.value;
       if (!el) return;
-      if (!props.grabCursor || props.cssMode) {
+      if (!props.grabCursor || cssModeActive.value) {
         el.style.cursor = '';
         return;
       }
@@ -546,11 +553,11 @@ const Surfer = defineComponent({
     watch(
       () => state.value.scrollSnapTarget,
       (target) => {
-        if (!props.cssMode || !target) return;
+        if (!cssModeActive.value || !target) return;
         const el = wrapperEl.value;
         if (!el) return;
         const vertical = state.value.layout.direction === 'vertical';
-        const pos = props.rtl ? target.translate : -target.translate;
+        const pos = state.value.layout.rtl ? target.translate : -target.translate;
         const side = vertical ? 'scrollTop' : 'scrollLeft';
         if (target.speed === 0) {
           el[side] = pos;
@@ -581,8 +588,24 @@ const Surfer = defineComponent({
       { deep: true },
     );
     watch(
-      () => [props.grabCursor, props.cssMode],
+      () => [props.grabCursor, cssModeActive.value],
       () => applyGrabCursor(false),
+    );
+    // A runtime flip INTO cssMode (breakpoint or prop): seed the wrapper's native
+    // scroll position from the engine translate so the visual position is continuous.
+    // Leaving cssMode needs nothing — the transform reads state.translate, which the
+    // scroll feedback kept in sync. flush 'post' so the wrapper already carries its
+    // overflow/scroll-snap styles when the position is written.
+    watch(
+      cssModeActive,
+      (active) => {
+        const el = wrapperEl.value;
+        if (!el || !active) return;
+        const s = state.value;
+        const vertical = s.layout.direction === 'vertical';
+        el[vertical ? 'scrollTop' : 'scrollLeft'] = s.layout.rtl ? s.translate : -s.translate;
+      },
+      { flush: 'post' },
     );
     watch(
       () => props.breakpointsBase,
@@ -668,6 +691,13 @@ const Surfer = defineComponent({
       const dir: Direction = vertical ? 'vertical' : 'horizontal';
       const { x: tx, y: ty } = renderTransform(s.translate, dir);
 
+      // Resolved (post-breakpoint) values, not raw props: a breakpoint may flip cssMode
+      // or change spaceBetween, and the DOM must follow the engine. Reading engine.params
+      // here is render-safe — any param change recommits state, which re-runs this render
+      // (same pattern as engine.params.virtual below).
+      const cssMode = s.layout.cssMode;
+      const gap = engine.params.spaceBetween ?? 0;
+
       const vw = engine.params.virtual ? s.virtual : null;
       const lo = vw ? Math.max(0, vw.from) : 0;
       const hi = vw ? Math.min(s.slides.length - 1, vw.to) : s.slides.length - 1;
@@ -742,8 +772,8 @@ const Surfer = defineComponent({
             userSelect: 'none',
             touchAction: vertical ? 'pan-x' : 'pan-y',
           },
-          onPointerdown: props.cssMode ? undefined : onPointerDown,
-          onClick: props.cssMode ? undefined : onContainerClick,
+          onPointerdown: cssMode ? undefined : onPointerDown,
+          onClick: cssMode ? undefined : onContainerClick,
         },
         [
           ...namedSlot('container-start'),
@@ -754,13 +784,13 @@ const Surfer = defineComponent({
               class: props.wrapperClass
                 ? ['v-surfer-wrapper', props.wrapperClass]
                 : 'v-surfer-wrapper',
-              onTransitionend: props.cssMode ? undefined : onWrapperTransitionEnd,
-              onScroll: props.cssMode ? onWrapperScroll : undefined,
-              style: props.cssMode
+              onTransitionend: cssMode ? undefined : onWrapperTransitionEnd,
+              onScroll: cssMode ? onWrapperScroll : undefined,
+              style: cssMode
                 ? {
                     display: 'flex',
                     flexDirection: vertical ? 'column' : 'row',
-                    [vertical ? 'rowGap' : 'columnGap']: `${props.spaceBetween ?? 0}px`,
+                    [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
                     [vertical ? 'overflowY' : 'overflowX']: 'scroll',
                     scrollSnapType: `${vertical ? 'y' : 'x'} mandatory`,
                     ...(s.cssModeCenteredOffset
@@ -773,7 +803,7 @@ const Surfer = defineComponent({
                 : {
                     display: 'flex',
                     flexDirection: vertical ? 'column' : 'row',
-                    [vertical ? 'rowGap' : 'columnGap']: `${props.spaceBetween ?? 0}px`,
+                    [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
                     ...(virtualTranslate.value
                       ? {}
                       : {

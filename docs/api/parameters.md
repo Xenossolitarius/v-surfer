@@ -132,3 +132,14 @@ Six parameters also accept a one-level object form, collapsed onto the flat keys
   }"
 />
 ```
+
+### Switching `cssMode` per breakpoint
+
+Unlike the original Swiper (where `cssMode` is init-only), breakpoints can flip `cssMode` — e.g. native CSS scroll-snap on phones, the JS transform slider from a width up. The whole rendering mode follows the resolved value: wrapper styles, gesture handlers, and scroll wiring all switch, and the scroll position is kept continuous across a runtime flip.
+
+```vue
+<!-- mobile-first: native scroll by default, JS slider from 1024px -->
+<Surfer css-mode :breakpoints="{ 1024: { cssMode: false } }" />
+```
+
+**SSR:** breakpoints never resolve on the server (there is no viewport or container to measure), so SSR always renders the **base** params' mode; the matched breakpoint applies right after mount, one frame post-hydration, with no hydration mismatch. Put the mode most of your traffic should see first in the base — as in the mobile-first example above.
