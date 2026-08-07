@@ -62,6 +62,11 @@ export interface EngineParamsInput {
 /** One-level-nested group inputs — collapsed to the flat fields by `flattenGroups`. */
 export interface LoopInput {
   enabled?: boolean;
+  /**
+   * Extra REAL slides kept in the loop rotation buffer (frozen `loopAdditionalSlides`).
+   * Draws from the existing slide set — it does not duplicate slides — so every extra
+   * buffer slide RAISES the minimum slide count loop mode needs (≈ visible + buffer).
+   */
   additionalSlides?: number;
   preventsSliding?: boolean;
 }

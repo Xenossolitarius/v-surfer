@@ -24,7 +24,7 @@ import {
 } from './gestures';
 import { createStore } from './state';
 import { rtlTranslate } from './direction';
-import { computeLoopFix, slideToLoopTarget } from './loop';
+import { computeLoopFix, loopSupported, loopedSlidesCount, slideToLoopTarget } from './loop';
 import { resolveBreakpoint, mergeBreakpointParams } from './breakpoints';
 import type { BreakpointParams } from './types';
 import { closestSlideIndex } from './slide-to-closest';
@@ -44,6 +44,7 @@ export function createEngine<T>(
   let containerSize = 0;
   let slides: SlideInput<T>[] = [];
   let loopOrder: number[] = [];
+  let loopInsufficientWarned = false;
 
   let translate = 0;
   let transitionDuration = 0;
@@ -272,11 +273,30 @@ export function createEngine<T>(
 
   function recompute(): void {
     rebuildGrid();
+    warnIfLoopInsufficient();
     // Re-snap the current active index onto the new grid.
     const target = resolveSlideTo(activeIndex, { params, snapGrid, slidesGrid });
     activeIndex = target.slideIndex;
     translate = target.translate;
     transitionDuration = 0;
+  }
+
+  // Once per engine: frozen's "not enough slides for loop mode" warning (loopFix.ts:88-94),
+  // raised at config time (slides/geometry/params) rather than per fix attempt. Below this
+  // minimum computeLoopFix bails and the loop degrades to plain clamped sliding. Virtual
+  // loop wraps by snap index, not order rotation — exempt.
+  function warnIfLoopInsufficient(): void {
+    if (loopInsufficientWarned || !params.loop || params.virtual || slides.length === 0) return;
+    if (params.slidesPerView === 'auto' && containerSize <= 0) return; // geometry not in yet
+    const spv = loopSlidesPerView();
+    if (loopSupported(params, spv, slides.length)) return;
+    loopInsufficientWarned = true;
+    console.warn(
+      `v-surfer: ${slides.length} slide(s) is not enough for loop mode ` +
+        `(needs at least ${Math.ceil(spv) + loopedSlidesCount(params, spv)} for the current ` +
+        `slidesPerView and loopAdditionalSlides). Loop rotation is disabled — add or ` +
+        `duplicate slides, or lower slidesPerView / loop.additionalSlides.`,
+    );
   }
 
   function slideCtx() {

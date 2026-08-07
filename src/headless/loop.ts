@@ -11,6 +11,9 @@ import type { EngineParams } from './types';
  * without enough buffer the active slide cannot stay flush-left near the grid end and the loop
  * visibly clamps. `loopAdditionalSlides` still adds on top. Numeric `slidesPerView` is unchanged
  * — it keeps frozen parity (the numeric loop differential suite depends on it).
+ *
+ * The buffer consumes REAL slides — `loopAdditionalSlides` raises the minimum slide count
+ * (`loopSupported`), it never substitutes for missing slides.
  */
 export function loopedSlidesCount(params: EngineParams, slidesPerView: number): number {
   const slidesPerGroup = params.slidesPerGroup;
@@ -23,6 +26,17 @@ export function loopedSlidesCount(params: EngineParams, slidesPerView: number): 
   }
   loopedSlides += params.loopAdditionalSlides;
   return loopedSlides;
+}
+
+/**
+ * Whether `cols` real slides can support loop rotation: the visible span plus the loop
+ * buffer must fit in the real slide set (frozen's "not enough slides for loop mode"
+ * warning condition, loopFix.ts:88-94). Frozen proceeds anyway — its "order" is the live
+ * DOM, where re-appending a node that is already in the wrapper merely moves it — but an
+ * array rotation would materialize duplicate entries instead, so `computeLoopFix` bails.
+ */
+export function loopSupported(params: EngineParams, slidesPerView: number, cols: number): boolean {
+  return cols >= Math.ceil(slidesPerView) + loopedSlidesCount(params, slidesPerView);
 }
 
 /** Input to `computeLoopFix`. `order` is the current rotation of [0..N-1]. */
@@ -60,6 +74,11 @@ export interface LoopFixResult {
 export function computeLoopFix(input: LoopFixInput): LoopFixResult | null {
   const { order, params, direction, slidesPerView } = input;
   const cols = order.length;
+  // DIVERGENCE from frozen: below the loop minimum the batch loops wrap past the real
+  // slide count (`i % cols` repeats indexes → duplicated slides in the rotated order)
+  // and the reposition/delta grid reads go out of range. Degrade to "no fix" — the nav
+  // and drag callers fall back to a plain clamped slide.
+  if (!loopSupported(params, slidesPerView, cols)) return null;
   const loopedSlides = loopedSlidesCount(params, slidesPerView);
   const slidesPerGroup = params.slidesPerGroup;
   const activeIndexLocal = input.activeSlideIndex ?? input.activeIndex;
