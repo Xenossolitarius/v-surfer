@@ -27,6 +27,7 @@ import { slideClassNames, surferContainerClassNames } from '../headless/classes'
 import { autoHeightTargetIndices } from '../headless/auto-height';
 import { CORE_EVENT_NAMES } from './core-events';
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
+import { subscribeWindowResize } from './window-resize';
 import type {
   EngineParamsInput,
   LoopInput,
@@ -157,7 +158,9 @@ const Surfer = defineComponent({
       type: Object as PropType<EngineParamsInput['breakpoints']>,
       default: undefined,
     },
-    breakpointsBase: { type: String as PropType<'window' | 'container'>, default: 'container' },
+    // 'window' (the default, frozen parity) matches breakpoint keys against the
+    // viewport; 'container' matches against the surfer container's width.
+    breakpointsBase: { type: String as PropType<'window' | 'container'>, default: 'window' },
     height: { type: Number as PropType<number | null>, default: null },
     width: { type: Number as PropType<number | null>, default: null },
     resizeObserver: { type: Boolean, default: true },
@@ -268,7 +271,6 @@ const Surfer = defineComponent({
     pushSlides();
 
     let observer: ResizeObserver | undefined;
-    let windowResizeBound = false;
     let activePointerId: number | null = null;
     let boundDoc: Document | undefined;
     let firstMoveEmitted = false;
@@ -276,9 +278,9 @@ const Surfer = defineComponent({
     let lastTapTarget: EventTarget | null = null;
     let pointerDownTarget: EventTarget | null = null;
 
-    // breakpointsBase: 'window' matches breakpoint keys against the viewport width
-    // (frozen's default behavior, via matchMedia min-width); 'container' (the kit default)
-    // matches against the surfer container's width. Geometry always uses the container.
+    // breakpointsBase: 'window' (the default, frozen parity via matchMedia min-width)
+    // matches breakpoint keys against the viewport width; 'container' matches against
+    // the surfer container's width. Geometry always uses the container.
     const breakpointDims = (el: HTMLElement): { width: number; height: number } =>
       props.breakpointsBase === 'window' && typeof window !== 'undefined'
         ? { width: window.innerWidth, height: window.innerHeight }
@@ -319,19 +321,21 @@ const Surfer = defineComponent({
 
     const onWindowResize = (): void => measureFromResize();
 
-    // Keep the window 'resize' listener attached only while breakpointsBase is 'window'
-    // (a fixed-width container won't trigger the container ResizeObserver on a viewport
-    // change). Idempotent + balanced so a runtime base switch can't double-bind/leak.
+    // Subscribe to the SHARED page-level window 'resize' listener only while
+    // breakpointsBase is 'window' (a fixed-width container won't trigger the container
+    // ResizeObserver on a viewport change). One real listener serves every surfer on
+    // the page (see window-resize.ts); this instance holds only its unsubscribe
+    // handle. Idempotent + balanced so a runtime base switch can't double-bind/leak.
+    let offWindowResize: (() => void) | null = null;
     const syncWindowResize = (): void => {
       const want =
         typeof window !== 'undefined' &&
         (props.breakpointsBase === 'window' || props.resizeObserver === false);
-      if (want && !windowResizeBound) {
-        window.addEventListener('resize', onWindowResize);
-        windowResizeBound = true;
-      } else if (!want && windowResizeBound) {
-        window.removeEventListener('resize', onWindowResize);
-        windowResizeBound = false;
+      if (want && !offWindowResize) {
+        offWindowResize = subscribeWindowResize(onWindowResize);
+      } else if (!want && offWindowResize) {
+        offWindowResize();
+        offWindowResize = null;
       }
     };
 
@@ -689,10 +693,8 @@ const Surfer = defineComponent({
     onBeforeUnmount(() => {
       const wEl = wrapperEl.value;
       if (wEl) wEl.style.height = '';
-      if (windowResizeBound && typeof window !== 'undefined') {
-        window.removeEventListener('resize', onWindowResize);
-        windowResizeBound = false;
-      }
+      offWindowResize?.();
+      offWindowResize = null;
       observer?.disconnect();
       offForwarders.forEach((off) => off());
       unbindDragListeners(); // no-op unless unmounted mid-drag

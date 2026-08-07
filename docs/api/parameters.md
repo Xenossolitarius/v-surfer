@@ -121,7 +121,7 @@ Six parameters also accept a one-level object form, collapsed onto the flat keys
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `breakpoints` | `{ [key: string]: BreakpointParams }` | — | Per-breakpoint param overrides |
-| `breakpointsBase` | `'window' \| 'container'` | `'container'` | What the breakpoint keys measure against |
+| `breakpointsBase` | `'window' \| 'container'` | `'window'` | What the breakpoint keys measure against (all instances share one window resize listener) |
 
 ```vue
 <Surfer

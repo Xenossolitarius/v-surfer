@@ -40,17 +40,17 @@ function mountBP(props: Record<string, unknown>, count = 6) {
 }
 
 describe('KitSurfer breakpointsBase', () => {
-  it('container base (default): a breakpoint keyed above the container width does NOT apply', async () => {
+  it('container base: a breakpoint keyed above the container width does NOT apply', async () => {
     setWindowWidth(1200);
-    const { getHost } = mountBP({});
+    const { getHost } = mountBP({ breakpointsBase: 'container' });
     await flushPromises();
     // container 500 < 1000 → key not applied → base slidesPerView
     expect(getHost().state.value.layout.slidesPerView).toBe(1);
   });
 
-  it('window base: the same breakpoint applies against the viewport width', async () => {
+  it('window base (default): the same breakpoint applies against the viewport width', async () => {
     setWindowWidth(1200);
-    const { getHost } = mountBP({ breakpointsBase: 'window' });
+    const { getHost } = mountBP({});
     await flushPromises();
     // window 1200 >= 1000 → key applied
     expect(getHost().state.value.layout.slidesPerView).toBe(4);
@@ -77,7 +77,8 @@ describe('KitSurfer breakpointsBase', () => {
 
   it('reacts to a runtime breakpointsBase change (the watch path, both directions)', async () => {
     setWindowWidth(1200);
-    const { getHost } = mountBP({}); // container base, container 500 → key not applied
+    // explicit container base: container 500 → key not applied
+    const { getHost } = mountBP({ breakpointsBase: 'container' });
     await flushPromises();
     expect(getHost().state.value.layout.slidesPerView).toBe(1);
 

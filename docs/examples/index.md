@@ -63,7 +63,7 @@ import 'v-surfer/css'
 
 ## Responsive breakpoints
 
-`breakpoints` measure the container by default (`breakpointsBase: 'container'`).
+`breakpoints` measure the viewport by default (`breakpointsBase: 'window'`, matching the original Swiper); set `breakpointsBase: 'container'` to measure the surfer container instead.
 
 ```vue
 <script setup>

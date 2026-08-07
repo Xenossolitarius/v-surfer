@@ -30,7 +30,7 @@ These are kit / DOM-glue props, not engine params.
 | `preventClicks` | `boolean \| object` | `true` | Swallow clicks fired during a drag |
 | `preventClicksPropagation` | `boolean` | `true` | Stop propagation of swallowed clicks |
 | `breakpoints` | `object` | `undefined` | Responsive param overrides |
-| `breakpointsBase` | `'window' \| 'container'` | `'container'` | What breakpoints measure against |
+| `breakpointsBase` | `'window' \| 'container'` | `'window'` | What breakpoints measure against |
 | `height` / `width` | `number \| null` | `null` | Fixed dimensions (px) |
 | `resizeObserver` | `boolean` | `true` | Re-measure on container resize |
 | `touchMoveStopPropagation` | `boolean` | `false` | Stop propagation of `touchmove` |
