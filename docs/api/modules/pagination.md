@@ -38,6 +38,9 @@ Passed as `<Pagination>` props or via `:config="{ pagination: { … } }"`.
 | `type` | `'bullets' \| 'fraction' \| 'progressbar'` | `undefined` (→ `'bullets'`) |
 | `clickable` | `boolean` | `undefined` (→ `true`) |
 | `slidesPerGroup` | `number` | `undefined` (→ `1`) |
+| `tag` | `string` | `'div'` — root element tag (e.g. `'nav'`) |
+
+Extra attributes on `<Pagination>` (`class`, `aria-*`, …) fall through to the root element next to `v-surfer-pagination`.
 
 ## Slots
 

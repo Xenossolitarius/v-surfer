@@ -38,6 +38,9 @@ const SurferScrollbar = defineComponent({
   props: {
     draggable: { type: Boolean, default: undefined },
     snapOnRelease: { type: Boolean, default: undefined },
+    // Root element tag. Extra class/attrs on <Scrollbar> reach the root via
+    // Vue's attr fallthrough; only the tag needs a prop.
+    tag: { type: String, default: 'div' },
   },
   setup(props, ctx) {
     const host = injectHost();
@@ -142,7 +145,7 @@ const SurferScrollbar = defineComponent({
         ? { height: `${m.size}px`, transform: `translate3d(0px, ${m.position}px, 0)`, transition }
         : { width: `${m.size}px`, transform: `translate3d(${m.position}px, 0px, 0)`, transition };
       return h(
-        'div',
+        props.tag,
         {
           ref: trackRef,
           class: [

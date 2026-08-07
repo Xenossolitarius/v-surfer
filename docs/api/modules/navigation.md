@@ -37,6 +37,9 @@ Passed as `<Navigation>` props or via `:config="{ navigation: { … } }"`.
 | --- | --- | --- |
 | `prevText` | `string` | `undefined` |
 | `nextText` | `string` | `undefined` |
+| `tag` | `string` | `'div'` — root element tag (e.g. `'nav'`) |
+
+Extra attributes on `<Navigation>` (`class`, `aria-*`, …) fall through to the root element next to `v-surfer-navigation`.
 
 ## Slots
 

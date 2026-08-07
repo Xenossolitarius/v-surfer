@@ -20,6 +20,7 @@ These are kit / DOM-glue props, not engine params.
 | `onReady` | `(host: ModuleHost) => void` | `undefined` | Called once after the first slide pass, with the live host |
 | `tag` | `string` | `'div'` | Container element tag |
 | `wrapperTag` | `string` | `'div'` | Wrapper element tag |
+| `wrapperClass` | `string \| array \| object` | `undefined` | Extra class(es) merged onto the wrapper next to `v-surfer-wrapper` (a `class` on `<Surfer>` itself lands on the container) |
 | `grabCursor` | `boolean` | `false` | Show the grab cursor |
 | `reducedMotion` | `boolean` | `true` | When the OS signals `prefers-reduced-motion: reduce`, snap all slide/effect transitions instantly and stop autoplay. Set `false` to opt out. |
 | `focusableElements` | `string` | `'input, select, option, textarea, button, video, label'` | Selector a gesture must not hijack |
@@ -81,6 +82,18 @@ Authors a single slide. It renders nothing itself; `<Surfer>` harvests its templ
 | Prop | Type | Description |
 | --- | --- | --- |
 | `data` | `unknown` | Arbitrary value passed straight through to the slot as `data` |
+| `tag` | `string` | Slide element tag (default `'div'`) |
+
+Every **other** attribute on `<Item>` — `class`, `style`, `id`, `data-*`, `aria-*`, event listeners — falls through to the slide element itself, merged with the kit's own attributes. On conflict the engine wins: its slide classes and layout styles (main-axis size, `flex-shrink`) always survive. This lets the slide element *be* your card instead of wrapping it:
+
+```vue
+<Surfer wrapper-tag="ul">
+  <Item v-for="g in games" :key="g.id" :data="g" tag="li" class="game-card" @click="open(g)">
+    {{ g.title }}
+  </Item>
+</Surfer>
+<!-- renders: <li class="v-surfer-slide game-card">…</li> — no extra div -->
+```
 
 ### Scoped-slot props (`ItemFlags`)
 

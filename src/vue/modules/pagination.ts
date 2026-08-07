@@ -85,6 +85,9 @@ const SurferPagination = defineComponent({
     type: { type: String as PropType<PaginationType>, default: undefined },
     clickable: { type: Boolean, default: undefined },
     slidesPerGroup: { type: Number, default: undefined },
+    // Root element tag (e.g. 'nav'). Extra class/attrs on <Pagination> reach the
+    // root via Vue's attr fallthrough; only the tag needs a prop.
+    tag: { type: String, default: 'div' },
   },
   slots: Object as SlotsType<{
     /** Render one bullet (bullets type only). No slot → the default `<span>` bullet. */
@@ -186,7 +189,7 @@ const SurferPagination = defineComponent({
     return (): VNode => {
       const m = model.value;
       if (m.type === 'fraction') {
-        return h('div', { ref: rootEl, class: containerClass(m) }, [
+        return h(props.tag, { ref: rootEl, class: containerClass(m) }, [
           h('span', { class: 'v-surfer-pagination-current' }, String(m.fraction.current)),
           ' / ',
           h('span', { class: 'v-surfer-pagination-total' }, String(m.fraction.total)),
@@ -194,7 +197,7 @@ const SurferPagination = defineComponent({
       }
 
       if (m.type === 'progressbar') {
-        return h('div', { ref: rootEl, class: containerClass(m) }, [
+        return h(props.tag, { ref: rootEl, class: containerClass(m) }, [
           h('span', {
             class: 'v-surfer-pagination-progressbar-fill',
             style: {
@@ -234,7 +237,7 @@ const SurferPagination = defineComponent({
           }),
         ];
       });
-      return h('div', { ref: rootEl, class: containerClass(m) }, bullets);
+      return h(props.tag, { ref: rootEl, class: containerClass(m) }, bullets);
     };
   },
 });

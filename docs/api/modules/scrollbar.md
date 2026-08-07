@@ -34,6 +34,9 @@ Passed as `<Scrollbar>` props or via `:config="{ scrollbar: { … } }"`.
 | --- | --- | --- |
 | `draggable` | `boolean` | `undefined` (→ `true`) |
 | `snapOnRelease` | `boolean` | `undefined` (→ `true`) |
+| `tag` | `string` | `'div'` — root element tag |
+
+Extra attributes on `<Scrollbar>` (`class`, `aria-*`, …) fall through to the root element next to `v-surfer-scrollbar`.
 
 ## Slots
 

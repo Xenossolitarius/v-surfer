@@ -1,5 +1,6 @@
 import {
   h,
+  mergeProps,
   watch,
   watchEffect,
   computed,
@@ -120,6 +121,13 @@ const Surfer = defineComponent({
     config: { type: Object as PropType<Record<string, object>>, default: undefined },
     tag: { type: String, default: 'div' },
     wrapperTag: { type: String, default: 'div' },
+    // Extra class(es) merged onto the wrapper element next to v-surfer-wrapper
+    // (a class on <Surfer> itself lands on the container via attr fallthrough,
+    // so the wrapper needs its own hook). Any Vue class value: string/array/object.
+    wrapperClass: {
+      type: [String, Array, Object] as PropType<string | unknown[] | Record<string, boolean>>,
+      default: undefined,
+    },
     onReady: { type: Function, default: undefined },
     grabCursor: { type: Boolean, default: false },
     // When true (default), snap transitions and stop autoplay while the OS
@@ -743,7 +751,9 @@ const Surfer = defineComponent({
             props.wrapperTag,
             {
               ref: wrapperEl,
-              class: 'v-surfer-wrapper',
+              class: props.wrapperClass
+                ? ['v-surfer-wrapper', props.wrapperClass]
+                : 'v-surfer-wrapper',
               onTransitionend: props.cssMode ? undefined : onWrapperTransitionEnd,
               onScroll: props.cssMode ? onWrapperScroll : undefined,
               style: props.cssMode
@@ -804,15 +814,22 @@ const Surfer = defineComponent({
                   } as Record<string, string | number | undefined>);
 
                 // A slide with no <Item> render fn has no descendants to resolve a slide,
-                // so it stays a plain div — no ItemFlags allocation, no SlideRoot instance.
+                // so it stays a plain element — no ItemFlags allocation, no SlideRoot instance.
+                // Leftover <Item> attrs are merged UNDER the slide props (mergeProps keeps both
+                // class lists / style objects, later plain keys win), so the engine's classes,
+                // layout style, and measurement ref always survive a consumer collision.
                 if (!item?.render) {
-                  return h('div', {
+                  const slideProps = {
                     key: cs.realIndex,
                     class: slideClass,
                     'data-v-surfer-slide-index': slideDataIndex,
                     ref: slideRef,
                     style: slideStyle,
-                  });
+                  };
+                  return h(
+                    item?.tag ?? 'div',
+                    item?.attrs ? mergeProps(item.attrs, slideProps) : slideProps,
+                  );
                 }
                 // Content slides render through SlideRoot, whose single root div both
                 // carries these (fall-through) attrs AND provides the slide's flags for
@@ -828,18 +845,24 @@ const Surfer = defineComponent({
                   isFullyVisible: cs.isFullyVisible,
                   data: item.data,
                 };
-                return h(
-                  SlideRoot,
-                  {
-                    key: cs.realIndex,
-                    flags,
-                    slideRef,
-                    class: slideClass,
-                    'data-v-surfer-slide-index': slideDataIndex,
-                    style: slideStyle,
-                  },
-                  { default: () => item.render!(flags) },
-                );
+                // Same merge rule as the plain path: <Item> attrs go UNDER the slide props, and
+                // undeclared ones (class/style/id/listeners) fall through to SlideRoot's root
+                // element. `tag` is a declared SlideRoot prop, so it names that element.
+                const slideProps = {
+                  key: cs.realIndex,
+                  flags,
+                  slideRef,
+                  tag: item.tag,
+                  class: slideClass,
+                  'data-v-surfer-slide-index': slideDataIndex,
+                  style: slideStyle,
+                };
+                // mergeProps returns untyped Data; the merge keeps every slideProps key
+                // (later wins), so the cast back to the declared shape is sound.
+                const merged = item.attrs
+                  ? (mergeProps(item.attrs, slideProps) as typeof slideProps)
+                  : slideProps;
+                return h(SlideRoot, merged, { default: () => item.render!(flags) });
               }),
               ...namedSlot('wrapper-end'),
             ],

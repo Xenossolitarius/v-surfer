@@ -23,9 +23,11 @@ export const SlideRoot = defineComponent({
   inheritAttrs: true,
   props: {
     flags: { type: Object as PropType<ItemFlags>, required: true },
-    // Function ref forwarded to the root div so <Surfer> can collect the element for
+    // Function ref forwarded to the root element so <Surfer> can collect it for
     // measurement (refs do not fall through with attrs, so it is passed explicitly).
     slideRef: { type: Function as PropType<(el: HTMLElement | null) => void>, default: undefined },
+    // The slide element's tag (<Item tag="li"> forwarded by <Surfer>).
+    tag: { type: String, default: 'div' },
   },
   setup(props, { slots }) {
     // A single stable computed reading the live `flags` prop: when <Surfer> re-renders
@@ -34,7 +36,7 @@ export const SlideRoot = defineComponent({
       SLIDE_KEY,
       computed(() => props.flags),
     );
-    return () => h('div', { ref: props.slideRef as never }, slots.default?.());
+    return () => h(props.tag, { ref: props.slideRef as never }, slots.default?.());
   },
 });
 

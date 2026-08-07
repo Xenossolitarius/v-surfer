@@ -73,6 +73,15 @@ Module components like `<Navigation />` and `<Pagination />` are just placed in 
 
 Authors a single slide. `<Item>` renders nothing itself — `<Surfer>` harvests its template and renders it inside a `.v-surfer-slide` element with the engine's per-slide flags.
 
+The slide element is customizable from the `<Item>`: `tag` names it (default `'div'`), and any other attribute — `class`, `style`, `id`, `data-*`, listeners — falls through to it, merged with the engine's own classes and layout styles (which win on conflict). So instead of nesting a card inside the slide, the slide can *be* the card:
+
+```vue
+<Item v-for="g in games" :key="g.id" :data="g" tag="li" class="game-card">
+  {{ g.title }}
+</Item>
+<!-- <li class="v-surfer-slide game-card">…</li> — no extra wrapper element -->
+```
+
 ### Scoped-slot props
 
 The default slot receives the slide's reactive flags:

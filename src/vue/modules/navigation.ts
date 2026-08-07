@@ -74,6 +74,9 @@ const SurferNavigation = defineComponent({
   props: {
     prevText: { type: String, default: undefined },
     nextText: { type: String, default: undefined },
+    // Root element tag (e.g. 'nav'). Extra class/attrs on <Navigation> reach the
+    // root via Vue's attr fallthrough; only the tag needs a prop.
+    tag: { type: String, default: 'div' },
   },
   slots: Object as SlotsType<{
     /** Render the prev button. No slot → the default `<button>`. */
@@ -182,7 +185,7 @@ const SurferNavigation = defineComponent({
             { class: nextClasses.value, type: 'button', onClick: onNext },
             cfg?.nextText ?? props.nextText ?? '',
           );
-      return h('div', { class: 'v-surfer-navigation' }, [prevNode, nextNode]);
+      return h(props.tag, { class: 'v-surfer-navigation' }, [prevNode, nextNode]);
     };
   },
 });

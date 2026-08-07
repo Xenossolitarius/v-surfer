@@ -16,7 +16,17 @@ export interface ItemFlags {
 export interface HarvestedItem {
   data: unknown;
   render?: (flags: ItemFlags) => unknown;
+  /** Custom slide element tag (<Item tag="li">); undefined → 'div'. */
+  tag?: string;
+  /** Leftover <Item> attrs (class, style, id, listeners, …), merged onto the
+   * slide element by <Surfer>. undefined when the Item carries none. */
+  attrs?: Record<string, unknown>;
 }
+
+/** <Item> props consumed by the kit itself, never forwarded to the slide element.
+ * key/ref (+ compiler ref_for/ref_key) stay in vnode.props in Vue 3, so they must
+ * be filtered here — a forwarded `key` would override the realIndex slide key. */
+const RESERVED_ITEM_PROPS = new Set(['data', 'tag', 'key', 'ref', 'ref_for', 'ref_key']);
 
 export interface HarvestResult {
   items: HarvestedItem[];
@@ -38,9 +48,17 @@ export function getItems(vnodes: VNode[]): HarvestResult {
       }
       const t = vnode.type as { name?: string } | undefined;
       if (t && t.name === SURFER_ITEM_NAME) {
-        const props = (vnode.props ?? {}) as { data?: unknown };
+        const props = (vnode.props ?? {}) as { data?: unknown; tag?: string } & Record<
+          string,
+          unknown
+        >;
         const slots = vnode.children as { default?: (flags: ItemFlags) => unknown } | null;
-        items.push({ data: props.data, render: slots?.default });
+        let attrs: Record<string, unknown> | undefined;
+        for (const k in props) {
+          if (RESERVED_ITEM_PROPS.has(k)) continue;
+          (attrs ??= {})[k] = props[k];
+        }
+        items.push({ data: props.data, render: slots?.default, tag: props.tag, attrs });
       } else {
         chrome.push(vnode);
       }
