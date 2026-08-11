@@ -55,6 +55,9 @@ export function createEngine<T>(
   let allowClick = true;
   let startTranslate = 0;
   let lastTransitionDir: 'next' | 'prev' | 'reset' | null = null;
+  // The current gesture began by catching a mid-flight strip (grab-to-stop). A release
+  // without a real move must settle to the closest snap instead of stranding mid-position.
+  let grabbedMidTransition = false;
 
   // Per-slide measured sizes for slidesPerView:'auto', keyed by REAL slide index
   // (measuredSizes[realIndex] = that slide's size). rebuildGrid() maps it through
@@ -367,6 +370,24 @@ export function createEngine<T>(
       isBeginning,
       isEnd,
     };
+  }
+
+  // Settle the in-flight transition's bookkeeping and emit its end events (the shared
+  // core of onTransitionEnd, also fired when a gesture interrupts a transition — the
+  // engine analog of frozen's synthetic transitionend). No commit: callers commit.
+  function finishTransition(): void {
+    animating = false;
+    const dir = lastTransitionDir;
+    lastTransitionDir = null;
+    if (dir) {
+      emitEvent('transitionEnd');
+      if (dir === 'reset') {
+        emitEvent('slideResetTransitionEnd');
+      } else {
+        emitEvent('slideChangeTransitionEnd');
+        emitEvent(dir === 'next' ? 'slideNextTransitionEnd' : 'slidePrevTransitionEnd');
+      }
+    }
   }
 
   function applySlideTo(index: number, speed: number): void {
@@ -744,7 +765,7 @@ export function createEngine<T>(
       });
       applySlideTo(index, opts?.speed ?? params.speed);
     },
-    pointerStart(sample: PointerSample) {
+    pointerStart(sample: PointerSample, opts?: { liveTranslate?: number }) {
       if (params.cssMode) return;
       // Only the drag *start* flushes a pending wrap: beginning a gesture settles any
       // in-flight programmatic wrap first, so pointerEnd can never meet a strand. When
@@ -752,6 +773,22 @@ export function createEngine<T>(
       // flush/guard — the asymmetry here is intentional for the programmatic-only scope.
       flushPending();
       pendingBounce = null;
+      grabbedMidTransition = false;
+      // Grab-to-stop (intentional divergence from frozen, which halts only on first
+      // move): when the DOM layer measured the wrapper's live rendered translate and it
+      // is mid-flight — a slide transition (animating) or a freeMode momentum glide
+      // (transitionDuration > 0 without animating) — freeze the strip right where it
+      // was caught. A release without a real move settles via pointerEnd's closest-snap.
+      if (
+        opts?.liveTranslate !== undefined &&
+        (animating || transitionDuration > 0) &&
+        Math.abs(translate - opts.liveTranslate) >= 1
+      ) {
+        translate = opts.liveTranslate;
+        transitionDuration = 0;
+        if (animating) finishTransition();
+        grabbedMidTransition = true;
+      }
       touching = true;
       allowClick = true;
       startTranslate = translate;
@@ -760,8 +797,13 @@ export function createEngine<T>(
     },
     pointerMove(sample: PointerSample) {
       if (params.cssMode) return { moved: false, scrolling: false };
+      const firstMovePending = !gesture.isMoved;
       const r = gestureMove(gesture, sample, gestureEnv());
       if (r === null) return { moved: false, scrolling: !!gesture.isScrolling };
+      // First committed move while a slide transition is still animating (a pointerStart
+      // without a measured liveTranslate didn't interrupt it): finish it now, like
+      // frozen's synthetic transitionend in onTouchMove. The move's commit follows below.
+      if (firstMovePending && animating) finishTransition();
       if (gesture.isMoved) allowClick = false;
       if (r.order) {
         emitEvent('beforeLoopFix');
@@ -783,6 +825,8 @@ export function createEngine<T>(
     pointerEnd(sample: PointerSample) {
       if (params.cssMode) return;
       touching = false;
+      const wasGrab = grabbedMidTransition;
+      grabbedMidTransition = false;
       if (params.freeMode) {
         pendingBounce = null;
         const r = freeModeRelease(buildFreeModeInput(sample.time));
@@ -804,24 +848,28 @@ export function createEngine<T>(
       }
       const target = gestureEnd(gesture, gestureEnv(), sample.time);
       if (target === null) {
+        // A grab that stopped a mid-flight transition and never really moved: settle to
+        // the closest snap (< half-way returns, past half-way continues) instead of
+        // stranding the strip between slides.
+        if (wasGrab) {
+          const index = closestSlideIndex({
+            activeIndex,
+            translate,
+            snapGrid,
+            slidesGrid,
+            slidesPerGroup: params.slidesPerGroup,
+            slidesPerGroupSkip: params.slidesPerGroupSkip,
+          });
+          applySlideTo(index, params.speed);
+          return;
+        }
         commit();
         return;
       }
       applySlideTo(target, params.speed);
     },
     onTransitionEnd() {
-      animating = false;
-      const dir = lastTransitionDir;
-      lastTransitionDir = null;
-      if (dir) {
-        emitEvent('transitionEnd');
-        if (dir === 'reset') {
-          emitEvent('slideResetTransitionEnd');
-        } else {
-          emitEvent('slideChangeTransitionEnd');
-          emitEvent(dir === 'next' ? 'slideNextTransitionEnd' : 'slidePrevTransitionEnd');
-        }
-      }
+      finishTransition();
       if (!pendingBounce) {
         commit();
         return;
@@ -836,6 +884,9 @@ export function createEngine<T>(
     },
     get params() {
       return params;
+    },
+    get hasPendingWrap() {
+      return pendingFinal !== null;
     },
     subscribe(listener) {
       return store.subscribe(listener);

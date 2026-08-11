@@ -23,6 +23,7 @@ import {
 import { getItems, type HarvestedItem, type ItemFlags } from './get-items';
 import { SlideRoot } from './slide-context';
 import { renderTransform, type Direction } from '../headless/direction';
+import { readLiveTranslate } from './live-translate';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
 import { autoHeightTargetIndices } from '../headless/auto-height';
 import { CORE_EVENT_NAMES } from './core-events';
@@ -473,7 +474,32 @@ const Surfer = defineComponent({
       activePointerId = e.pointerId;
       pointerDownTarget = e.target;
       bindDragListeners();
-      engine.pointerStart({ x: e.clientX, y: e.clientY, time: e.timeStamp });
+      // Grab-to-stop: hand the engine the wrapper's live rendered position so grabbing a
+      // mid-flight strip catches it where the finger caught it (see Engine.pointerStart).
+      const liveTranslate = readLiveTranslate(
+        wrapperEl.value,
+        state.value.layout.direction,
+        state.value.layout.rtl,
+      );
+      const wasAnimating = engine.state.animating;
+      engine.pointerStart(
+        { x: e.clientX, y: e.clientY, time: e.timeStamp },
+        liveTranslate === undefined ? undefined : { liveTranslate },
+      );
+      // Frozen parity (onTouchMove.ts:201-210): interrupting a live transition dispatches
+      // a synthetic transitionend on the wrapper — the cancelled CSS transition itself
+      // only fires transitioncancel, so native listeners would never see it end. Our own
+      // wrapper listener ignores it (no `transform` propertyName); the engine's transition
+      // bookkeeping already ran inside pointerStart.
+      if (wasAnimating && !engine.state.animating) {
+        wrapperEl.value?.dispatchEvent(
+          new CustomEvent('transitionend', {
+            bubbles: true,
+            cancelable: true,
+            detail: { bySurferTouchStart: true },
+          }),
+        );
+      }
       firstMoveEmitted = false;
       coreEmit('touchStart', e);
       applyGrabCursor(true);

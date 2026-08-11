@@ -286,13 +286,26 @@ export interface Engine<T> {
   setTranslate(translate: number, opts?: { speed?: number }): void;
   /** Snap the current (possibly free) position to the closest slide. `threshold` overrides the frozen 0.5 rule. */
   slideToClosest(opts?: { speed?: number; runCallbacks?: boolean; threshold?: number }): void;
-  pointerStart(sample: PointerSample): void;
+  /**
+   * Begin a drag. `opts.liveTranslate` is the wrapper's LIVE rendered translate in the
+   * engine's canonical sign (the DOM layer reads the computed transform and un-mirrors
+   * rtl). When it differs from the committed translate mid-flight — a slide transition
+   * or a freeMode momentum glide — the engine stops the strip right there (grab-to-stop);
+   * a release without a real move then settles to the closest snap.
+   */
+  pointerStart(sample: PointerSample, opts?: { liveTranslate?: number }): void;
   pointerMove(sample: PointerSample): { moved: boolean; scrolling: boolean };
   pointerEnd(sample: PointerSample): void;
   onTransitionEnd(): void;
   readonly state: EngineState<T>;
   /** The fully-resolved params currently in effect (= frozen surfer.params). */
   readonly params: EngineParams;
+  /**
+   * True while a loop wrap's deferred final commit is still scheduled — between a
+   * wrapping slideNext/slidePrev returning and the scheduler settling it. That settle
+   * commit is a continuation of the nav call, not new (external) navigation.
+   */
+  readonly hasPendingWrap: boolean;
   subscribe(listener: (state: EngineState<T>) => void): () => void;
   /** Named-event channel (frozen-ported events). Returns an unsubscribe fn. */
   onEvent(listener: (name: string, arg?: number) => void): () => void;
