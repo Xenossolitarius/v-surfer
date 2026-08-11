@@ -26,6 +26,8 @@ import {
   maxTranslate as maxTranslateFn,
 } from '../headless/translate';
 import { slidesPerViewDynamic as slidesPerViewDynamicFn } from '../headless/slides-per-view-dynamic';
+import { rtlTranslate } from '../headless/direction';
+import { readLiveTranslate } from './live-translate';
 import type { CoreEvents } from './core-events';
 import { useEngine } from './use-engine';
 
@@ -84,6 +86,9 @@ export interface CoreHost {
   slideToClosest(opts?: { speed?: number }): void;
   slideReset(opts?: { speed?: number }): void;
   // --- Translate methods (Spec 1) ---
+  /** Frozen getSwiperTranslate: the wrapper's LIVE rendered translate (canonical sign;
+   *  mid-transition it is the interpolated position). cssMode/virtualTranslate/SSR fall
+   *  back to committed state. At rest equals `state.translate` (modulo rtl mirroring). */
   getTranslate(): number;
   setTranslate(translate: number): void;
   translateTo(translate: number, speed?: number): void;
@@ -310,7 +315,21 @@ export function useSurferHost<const M extends ModuleList = []>(
       slideToLoop: (realIndex, o) => engine.slideToLoop(realIndex, o),
       slideToClosest: (o) => engine.slideToClosest(o),
       slideReset: (o) => engine.slideTo(state.value.activeIndex, o),
-      getTranslate: () => state.value.translate,
+      // Port of frozen getSwiperTranslate (core/translate/getTranslate.ts): virtualTranslate
+      // → canonical stored; cssMode → stored verbatim (frozen quirk: rtl-mirrored space);
+      // otherwise the wrapper's LIVE rendered translate — mid-transition this is the
+      // interpolated position, not the committed target. No measurement (SSR, unmounted)
+      // falls back to the canonical stored value.
+      getTranslate: () => {
+        const s = state.value;
+        const canonicalStored = rtlTranslate(s.layout.rtl, s.layout.direction)
+          ? -s.translate
+          : s.translate;
+        if (virtualTranslate.value) return canonicalStored || 0;
+        if (s.layout.cssMode) return s.translate;
+        const live = readLiveTranslate(wrapperEl.value, s.layout.direction, s.layout.rtl);
+        return (live === undefined ? canonicalStored : live) || 0;
+      },
       setTranslate: (t) => engine.setTranslate(t),
       translateTo: (t, speed) => engine.setTranslate(t, { speed }),
       minTranslate: () => minTranslateFn(state.value.snapGrid),
