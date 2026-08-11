@@ -102,6 +102,9 @@ const SurferAutoplay = defineComponent({
     let unsubscribe: (() => void) | undefined;
     let boundDoc: Document | undefined;
     let selfAdvancing = false;
+    // A loop wrap defers its final commit (engine scheduler, double-rAF): that commit
+    // lands after tick() returns but is still OUR advance, not external navigation.
+    let wrapSettlePending = false;
     let disposed = false;
     let pausedByTouch = false;
     let hovering = false;
@@ -159,6 +162,7 @@ const SurferAutoplay = defineComponent({
       else if (cmd.kind === 'prev') host.prev();
       else host.goTo(cmd.index);
       selfAdvancing = false;
+      wrapSettlePending = host.engine.hasPendingWrap;
       emit('autoplay');
       const td = host.engine.state.transitionDuration;
       const waitForTransition = cfg?.waitForTransition ?? props.waitForTransition ?? true;
@@ -291,8 +295,13 @@ const SurferAutoplay = defineComponent({
         interaction(false, true);
       } else if (!st.touching && prevTouching) {
         if (pausedByTouch && !hovering) resume();
-      } else if (st.activeIndex !== prevActiveIndex && !selfAdvancing && !st.touching) {
-        interaction(true, false);
+      } else if (st.activeIndex !== prevActiveIndex && !st.touching) {
+        // The first index change after our own wrapping advance is the engine settling
+        // that wrap (deferred, or flushed synchronously by a later nav) — consume it as
+        // self-caused either way so a stale flag can never swallow real external nav.
+        const settling = wrapSettlePending;
+        wrapSettlePending = false;
+        if (!settling && !selfAdvancing) interaction(true, false);
       }
       prevActiveIndex = st.activeIndex;
       prevTouching = st.touching;
