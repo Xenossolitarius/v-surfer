@@ -211,6 +211,7 @@ const Surfer = defineComponent({
       slideEls,
       virtualTranslate,
       effectClasses,
+      effectOverflow,
       coreEmit,
       enabled,
     } = host;
@@ -594,6 +595,47 @@ const Surfer = defineComponent({
       engine.onTransitionEnd();
     };
 
+    // virtualTranslate parks the wrapper and moves the slides instead, so the wrapper's
+    // transform never changes and its transitionend — the only thing that calls
+    // engine.onTransitionEnd() — never fires. `animating` would then stay true for good,
+    // and loopPreventsSliding reads that as a loop transition still in flight and blocks
+    // every later slideNext/slidePrev: one move and the slider is dead.
+    //
+    // The slides' own transitionend cannot stand in for it, because an effect may legally
+    // move nothing at all on a given step (unconfigured `creative`) and then no property
+    // transitions and no event ever arrives. The engine's duration is authoritative
+    // instead: defineEffectModule writes exactly that duration onto every slide, so it IS
+    // the CSS duration here, and a timer keyed to it settles when the slides really stop.
+    let vtSettleTimer: ReturnType<typeof setTimeout> | undefined;
+    const clearVtSettle = (): void => {
+      if (vtSettleTimer === undefined) return;
+      clearTimeout(vtSettleTimer);
+      vtSettleTimer = undefined;
+    };
+    watch(
+      () =>
+        [
+          virtualTranslate.value,
+          state.value.animating,
+          state.value.transitionDuration,
+          // Re-arm for a move that starts while the previous one is still animating.
+          state.value.activeIndex,
+        ] as const,
+      ([vt, animating, duration]) => {
+        clearVtSettle();
+        if (!vt || !animating) return;
+        vtSettleTimer = setTimeout(
+          () => {
+            vtSettleTimer = undefined;
+            // A gesture may have settled it already (grab-to-stop calls finishTransition).
+            if (engine.state.animating) engine.onTransitionEnd();
+          },
+          Math.max(0, duration),
+        );
+      },
+      { flush: 'post' },
+    );
+
     // cssMode feedback: native scroll position → engine (port of core onScroll).
     const onWrapperScroll = (): void => {
       const el = wrapperEl.value;
@@ -723,6 +765,7 @@ const Surfer = defineComponent({
       offWindowResize = null;
       observer?.disconnect();
       offForwarders.forEach((off) => off());
+      clearVtSettle();
       unbindDragListeners(); // no-op unless unmounted mid-drag
       boundDoc = undefined;
       // If we built the host (no :host prop), dispose its module scope.
@@ -812,7 +855,14 @@ const Surfer = defineComponent({
             ...effectClasses.value,
           ],
           style: {
-            overflow: 'hidden',
+            // `clip`, not `hidden`: the wrapper's layout spans every slide, so a `hidden`
+            // container is a scroll container. Focusing a control low in that strip (a nav
+            // button, a link in a slide) let the browser scroll-into-view the container and
+            // carry the whole slider out of frame — A11y's focus handler only resets that
+            // for focus inside a slide. A clip box has no scrollport, so nothing can.
+            // An effect may open this up (see EffectDescriptor.overflow) when its geometry
+            // has to leave the box.
+            overflow: effectOverflow.value ?? 'clip',
             userSelect: 'none',
             touchAction: vertical ? 'pan-x' : 'pan-y',
           },

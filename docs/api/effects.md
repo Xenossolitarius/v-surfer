@@ -25,6 +25,7 @@ import 'v-surfer/css/effect-fade'
 | Creative | `EffectCreativeModule` / `<EffectCreative>` | `creative` | `v-surfer/css/effect-creative` |
 | Cube | `EffectCubeModule` / `<EffectCube>` | `cube` | `v-surfer/css/effect-cube` |
 | Cards | `EffectCardsModule` / `<EffectCards>` | `cards` | `v-surfer/css/effect-cards` |
+| Drum | `EffectDrumModule` / `<EffectDrum>` | `drum` | `v-surfer/css/effect-drum` |
 
 ## Fade
 
@@ -158,5 +159,111 @@ Stacked-cards effect, swiping the top card away.
   <EffectCards />
 </Surfer>
 ```
+
+No CSS custom properties.
+
+## Drum
+
+Slot-machine reel: the slides are faces on a cylinder that rolls as you drag. Works on
+both axes — `rotateX` for `direction: 'vertical'`, `rotateY` for horizontal (mirrored
+under rtl). Faces half a list away wrap onto the far side of the cylinder, so the drum
+closes on itself instead of unrolling; pair it with `loop` for an endless reel.
+
+The reel shows **five faces** — the front one plus two either side — whatever the list
+length; the rest are hidden past the quarter turn. Faces beyond the fifth go round the
+back rather than widening the gaps between the visible ones.
+
+Unlike the other effects, the drum wants **several slides in view**: at the default step
+the cylinder's radius is about 1.5 faces, so it stands a little over three faces tall and
+`:slides-per-view="4"` keeps the whole drum inside its window. It forces `centeredSlides`
+(the front face is the active slide) and sizes `loopAdditionalSlides` to cover the visible
+quarter turn, so a face only ever wraps to the other end of the reel out of sight.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `rotate` | `number \| 'auto'` | `'auto'` | Degrees of drum rotation between adjacent faces; `'auto'` uses 36°, opening out only when too few slides would leave a hole in the arc |
+| `tilt` | `number` | `0` | Cants the whole barrel, in degrees: positive lifts the front of the drum and drops the back, negative the other way |
+| `overflow` | `'fit' \| 'spill' \| 'clip'` | `'fit'` | What a canted drum does at the window's edge: shrink to stay inside, spill out of the box, or get cut off |
+| `radius` | `number \| 'auto'` | `'auto'` | Cylinder radius (px); `'auto'` fits the faces edge-to-edge |
+| `opacity` | `number` | `0.5` | Opacity floor at the quarter turn; `1` disables the falloff |
+| `hideBackFace` | `boolean` | `true` | Hide the faces on the far side of the drum |
+| `slideShadows` | `boolean` | `true` | Darken each face's receding edge |
+
+```vue
+<Surfer
+  :modules="[EffectDrumModule]"
+  direction="vertical"
+  :slides-per-view="4"
+  :centered-slides="true"
+  loop
+  :config="{ drum: { rotate: 'auto', opacity: 0.5 } }"
+>
+  <Item v-for="n in 10" :key="n">{{ n }}</Item>
+  <EffectDrum />
+</Surfer>
+```
+
+`tilt` leans the drum off its axis so you view it from above or below, without changing
+which slide is selected or where it sits. It turns the barrel about the axis across the
+drum's own rotation axis, pivoting on the centred face: that face stays exactly where it is
+and merely tips, while everything further round the circle hangs progressively lower. On a
+vertical slider the same lean runs sideways instead. Each face keeps its place on the drum,
+so the fade, the stacking order and the shadows are unaffected.
+
+```vue
+<Surfer
+  :modules="[EffectDrumModule]"
+  :slides-per-view="3"
+  loop
+  :config="{ drum: { tilt: 45 } }"
+>
+  <Item v-for="n in 10" :key="n">{{ n }}</Item>
+  <EffectDrum />
+</Surfer>
+```
+
+At `tilt: 45` on a 3-up horizontal drum the front face projects about 30% shorter (it is
+tipped toward you) and its neighbours hang some 20px lower, the ones beyond them 85px —
+the canted circle receding.
+
+Leaning swings the outer faces past the drum's upright bounding box, so `overflow` decides
+what happens at the edge. `'fit'`, the default, scales the barrel down by
+whatever its own geometry needs: the factor follows in closed form from the radius, the
+window's cross size and the container's perspective, so nothing leaves the box. How much
+that costs depends on the window's shape — a 300×400 window at `tilt: 55` keeps 69% of full
+size, while a wide 850×200 one at `tilt: 45` is down to 22%, because a drum whose radius is
+twice the window's height simply cannot lean inside it. If the drum comes out smaller than
+you want, reach for a gentler `tilt`, a smaller `radius`, or `'spill'`. `'spill'` keeps the drum full size and opens
+the container so the faces show outside it. `'clip'` keeps it full size and lets the window
+cut it off.
+
+An upright drum (`tilt: 0`) emits no scaling and no lean at all, so it is unaffected by any
+of this.
+
+Opening the container is not something a stylesheet can do — the container's `overflow` is
+written inline by `<Surfer>`, so `'spill'` goes through the effect descriptor's `overflow`
+hook instead. An open window is still not a scroll container, so it cannot be scrolled out
+of view by a focused control.
+
+`hideBackFace` culls the far side of the cylinder, which is what makes the reel read as
+solid. Turn it off and you see the far faces through any gap `spaceBetween` opens — showing
+their backs, mirrored, as a real drum's inside would. Note that at the default 36° step a
+gap never lines up with a face opposite it: a sight line through a gap at angle `a` leaves
+the cylinder at `180 − a`, and since `180 / 36` is a whole number that is always another
+gap. So on a light page some gaps still show the page rather than the drum.
+
+The faces wrap over the slide count, which leaves a seam at the very back where the last
+face jumps to the other end. That jump is never animated — it would sweep the slide the
+long way round, straight across the front of the reel — so the crossing face arrives
+instantly, exactly as it already does mid-drag. Every face the viewer can see still glides.
+
+`rotate: 'auto'` is 36° — the step at which ten faces close the cylinder exactly, and the
+step the reel keeps for any longer list, wrapping the surplus faces onto the hidden back.
+It opens the step out only when the list is too short to reach the ±90° silhouette, which
+would let you see straight through the drum: four slides give one face per side, so they go
+to 60° (`1.5 × 60 = 90`). What it deliberately does *not* do is spread the faces to
+`360 / slideCount` to close the cylinder — that gives a *short* list a *wider* step, which
+pushes its neighbours out of sight and leaves three faces showing instead of five. Pass a
+number for full control; a step too small for the list leaves a wedge you can see through.
 
 No CSS custom properties.

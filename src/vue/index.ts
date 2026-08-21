@@ -23,6 +23,7 @@ export { default as EffectCoverflow, EffectCoverflowModule } from './effects/cov
 export { default as EffectCreative, EffectCreativeModule } from './effects/creative';
 export { default as EffectCube, EffectCubeModule } from './effects/cube';
 export { default as EffectCards, EffectCardsModule } from './effects/cards';
+export { default as EffectDrum, EffectDrumModule } from './effects/drum';
 export {
   useSurferHost,
   injectHost,

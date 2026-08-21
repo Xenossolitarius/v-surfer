@@ -55,6 +55,10 @@
       "types": "./styles/effect-cards.css.d.ts",
       "default": "./styles/effect-cards.css"
     },
+    "./css/effect-drum": {
+      "types": "./styles/effect-drum.css.d.ts",
+      "default": "./styles/effect-drum.css"
+    },
     "./css/free-mode": {
       "types": "./styles/free-mode.css.d.ts",
       "default": "./styles/free-mode.css"

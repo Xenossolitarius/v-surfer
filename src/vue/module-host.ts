@@ -128,11 +128,20 @@ export interface CoreHost {
   virtualTranslate: ShallowRef<boolean>;
   effectClasses: ShallowRef<string[]>;
   paramOverrides: ShallowRef<Partial<EngineParamsInput>>;
+  /**
+   * Container `overflow` an effect needs, or null for the default clip. The container's
+   * overflow is written inline, so a stylesheet rule can never reach it — a 3D effect that
+   * has to spill out of its box (a canted drum, a flipping cube) publishes it here.
+   */
+  effectOverflow: ShallowRef<EffectOverflow | null>;
   /** Subscribe to a bus event by name. Returns an unsubscribe fn. Typed fully on TypedModuleHost. */
   on(name: string, handler: (payload?: unknown) => void): () => void;
   /** The core layer's scoped emitter (used by Surfer to push DOM touch/resize events). */
   coreEmit: ScopedEmit<CoreEvents>;
 }
+
+/** Container overflow an effect may ask for. */
+export type EffectOverflow = 'clip' | 'hidden' | 'visible';
 
 export interface ModuleDef<
   K extends string = string,
@@ -208,6 +217,7 @@ export function useSurferHost<const M extends ModuleList = []>(
   const virtualTranslate = shallowRef(false);
   const effectClasses = shallowRef<string[]>([]);
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
+  const effectOverflow = shallowRef<EffectOverflow | null>(null);
   const enabled = shallowRef(true);
   const reducedMotion = shallowRef(false);
 
@@ -382,6 +392,7 @@ export function useSurferHost<const M extends ModuleList = []>(
       virtualTranslate,
       effectClasses,
       paramOverrides,
+      effectOverflow,
       on,
       coreEmit,
     };
@@ -420,6 +431,7 @@ export function useSurferHost<const M extends ModuleList = []>(
     virtualTranslate,
     effectClasses,
     paramOverrides,
+    effectOverflow,
   } as unknown as TypedModuleHost<M>;
 }
 

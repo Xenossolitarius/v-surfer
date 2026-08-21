@@ -1,5 +1,10 @@
 import { defineComponent, onMounted, onBeforeUnmount, watch } from 'vue';
-import { defineSurferModule, injectHost, type ModuleDef } from '../module-host';
+import {
+  defineSurferModule,
+  injectHost,
+  type EffectOverflow,
+  type ModuleDef,
+} from '../module-host';
 import type { ComputedSlide, EngineParamsInput } from '../../headless/types';
 import { ensureShadow, removeShadows } from './shadow';
 import { applyEffectOverrides, clearEffectOverrides } from './effect-overrides';
@@ -11,6 +16,12 @@ export interface EffectCtx {
   state: import('../../headless/types').EngineState<unknown>;
   containerSize: number;
   crossSize: number;
+  /**
+   * The container's CSS `perspective` in px, or Infinity when it has none. 3D effects that
+   * have to fit their geometry inside the window need it: perspective magnifies whatever
+   * leans toward the camera, so the projected extent is not the geometric one.
+   */
+  perspective: number;
 }
 
 export interface SlideStyle {
@@ -18,6 +29,16 @@ export interface SlideStyle {
   opacity?: number | string;
   zIndex?: number;
   transformOrigin?: string;
+  /**
+   * Where this slide sits, in degrees, on a CLOSED path the effect lays its slides around
+   * — the drum's cylinder. Effects that place slides on an open path leave it unset.
+   *
+   * A closed path has a seam: the slide furthest from the front leaves one end of the path
+   * and re-appears at the other. That is a jump, not motion, and animating it sweeps the
+   * slide the long way round — straight across the front of the drum. Reporting the angle
+   * here lets the runner spot that crossing and skip the transition for it.
+   */
+  seamAngle?: number;
 }
 
 export interface ShadowSpec {
@@ -33,12 +54,53 @@ export interface EffectDescriptor<P extends object = Record<string, any>> {
   virtualTranslate: (ctx: EffectCtx, params: P) => boolean;
   paramOverrides: (ctx: EffectCtx, params: P) => Partial<EngineParamsInput>;
   slideStyle: (slide: ComputedSlide<unknown>, ctx: EffectCtx, params: P) => SlideStyle;
+  /**
+   * Container `overflow` this effect needs, or undefined to leave the default clip alone.
+   * The container's overflow is inline, so this seam is the only way an effect can open its
+   * box — a stylesheet rule loses to the inline style.
+   */
+  overflow?: (ctx: EffectCtx, params: P) => EffectOverflow | undefined;
   shadows?: (slide: ComputedSlide<unknown>, ctx: EffectCtx, params: P) => ShadowSpec[];
 }
 
 export interface EffectModuleResult {
   module: ModuleDef;
   component: ReturnType<typeof defineComponent>;
+}
+
+/**
+ * The container's perspective in px. Falls back to the kit's own `.v-surfer-3d` value when
+ * the computed style is unavailable (SSR, or a test env with no stylesheet), since assuming
+ * no perspective would under-reserve space for anything leaning toward the camera.
+ */
+const KIT_PERSPECTIVE = 1200;
+
+/**
+ * A quarter turn: both the jump a seam crossing makes and the point past which a face is
+ * edge-on to the viewer. See `crossedSeam`.
+ */
+const QUARTER_TURN_DEG = 90;
+
+/**
+ * Whether a slide left one end of its closed path and came back at the other, rather than
+ * moving along it. Both ends of the crossing have to be past the quarter turn — beyond
+ * there a face is edge-on or turned away, so skipping its transition can never freeze a
+ * movement the viewer could see, only a jump they should not.
+ */
+function crossedSeam(from: number, to: number): boolean {
+  return (
+    Math.abs(to - from) > QUARTER_TURN_DEG &&
+    Math.abs(from) >= QUARTER_TURN_DEG &&
+    Math.abs(to) >= QUARTER_TURN_DEG
+  );
+}
+
+export function readPerspective(el: HTMLElement | null): number {
+  if (!el || typeof getComputedStyle !== 'function') return KIT_PERSPECTIVE;
+  const raw = getComputedStyle(el).perspective;
+  if (raw === 'none') return Number.POSITIVE_INFINITY;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : KIT_PERSPECTIVE;
 }
 
 export function defineEffectModule<P extends object>(
@@ -74,6 +136,7 @@ export function defineEffectModule<P extends object>(
               ? containerEl.clientWidth
               : containerEl.clientHeight
             : 0,
+          perspective: readPerspective(containerEl),
         };
       };
 
@@ -88,6 +151,16 @@ export function defineEffectModule<P extends object>(
       // Keys this effect currently owns in host.paramOverrides — so re-publish/unmount
       // touch only these and preserve foreign overrides (reduced-motion speed, direction).
       let effectOwnedKeys: (keyof EngineParamsInput)[] = [];
+
+      // Each slide's last position on the effect's closed path, to catch a seam crossing.
+      // Keyed by element, so it follows the slide through a loop rotation. The engine
+      // snapshot it came from is kept too: apply() runs more than once per commit (the
+      // state and slideEls watchers both drive it), and without it the second run would
+      // compare an angle against itself, find no crossing, and undo the first run's work.
+      const lastSeam = new WeakMap<
+        HTMLElement,
+        { angle: number; snapshot: unknown; crossed: boolean }
+      >();
 
       // Publish effectClasses, virtualTranslate, paramOverrides — guarded to avoid
       // unnecessary shallowRef writes that would re-trigger watchers in a loop.
@@ -108,6 +181,11 @@ export function defineEffectModule<P extends object>(
         const nextVt = descriptor.virtualTranslate(ctx, params);
         if (host.virtualTranslate.value !== nextVt) {
           host.virtualTranslate.value = nextVt;
+        }
+
+        const nextOverflow = descriptor.overflow?.(ctx, params) ?? null;
+        if (host.effectOverflow.value !== nextOverflow) {
+          host.effectOverflow.value = nextOverflow;
         }
 
         const nextOverrides = descriptor.paramOverrides(ctx, params);
@@ -147,7 +225,22 @@ export function defineEffectModule<P extends object>(
           // Propagate the engine's transition duration to the per-slide transform/opacity so a
           // programmatic move animates (frozen does this via setTransition). The engine reports 0
           // during drag (instant follow) and `speed` on snap/next, so this is correct as-is.
-          const durationMs = `${ctx.state.transitionDuration}ms`;
+          let duration = ctx.state.transitionDuration;
+          if (style.seamAngle !== undefined) {
+            const previous = lastSeam.get(el);
+            // A slide crossing the path's seam has to arrive instantly, the way it already
+            // does mid-drag (where the engine reports 0). Animating the crossing sweeps it
+            // the long way round the drum, in full view.
+            let crossed: boolean;
+            if (previous !== undefined && previous.snapshot === ctx.state) {
+              crossed = previous.crossed; // same commit, re-applied — keep the verdict
+            } else {
+              crossed = previous !== undefined && crossedSeam(previous.angle, style.seamAngle);
+              lastSeam.set(el, { angle: style.seamAngle, snapshot: ctx.state, crossed });
+            }
+            if (crossed) duration = 0;
+          }
+          const durationMs = `${duration}ms`;
           el.style.transitionDuration = durationMs;
 
           if (descriptor.shadows) {
@@ -183,6 +276,7 @@ export function defineEffectModule<P extends object>(
       onBeforeUnmount(() => {
         host.effectClasses.value = [];
         host.virtualTranslate.value = false;
+        host.effectOverflow.value = null;
         host.paramOverrides.value = clearEffectOverrides(
           host.paramOverrides.value,
           effectOwnedKeys,

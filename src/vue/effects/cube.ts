@@ -23,6 +23,7 @@ import {
   cubeSlideShadowOpacity,
   type CubeParams,
 } from '../../headless/effects/cube';
+import { readPerspective } from './base';
 import { ensureShadow, removeShadows } from './shadow';
 import { applyEffectOverrides, clearEffectOverrides } from './effect-overrides';
 import type { EffectCtx } from './base';
@@ -71,6 +72,7 @@ const KitEffectCube = defineComponent({
             ? containerEl.clientWidth
             : containerEl.clientHeight
           : 0,
+        perspective: readPerspective(containerEl),
       };
     };
 

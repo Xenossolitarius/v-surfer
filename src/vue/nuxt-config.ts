@@ -47,6 +47,7 @@ const MODULE_EXPORTS = [
   'EffectCreativeModule',
   'EffectCubeModule',
   'EffectCardsModule',
+  'EffectDrumModule',
 ];
 const COMPONENT_EXPORTS = [
   'Surfer',
@@ -65,6 +66,7 @@ const COMPONENT_EXPORTS = [
   'EffectCreative',
   'EffectCube',
   'EffectCards',
+  'EffectDrum',
 ];
 
 function resolveCss(options: VSurferModuleOptions): string[] {

@@ -60,6 +60,7 @@ describe('feature stylesheets — verbatim copies', () => {
     ['effect-creative.css', '.v-surfer-creative'],
     ['effect-cube.css', '.v-surfer-cube'],
     ['effect-cards.css', '.v-surfer-cards'],
+    ['effect-drum.css', '.v-surfer-drum'],
   ])('%s exists and carries its sentinel selector %s', (file, sentinel) => {
     expect(read(file)).toContain(sentinel);
   });
@@ -79,6 +80,7 @@ describe('feature stylesheets — verbatim copies', () => {
       'effect-creative.css',
       'effect-cube.css',
       'effect-cards.css',
+      'effect-drum.css',
     ]) {
       expect(idx, `index.css missing @import ${f}`).toContain(`@import './${f}'`);
     }

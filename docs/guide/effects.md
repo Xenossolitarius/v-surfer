@@ -31,6 +31,7 @@ Most effects assume one slide in view (`:slides-per-view="1"`).
 | `EffectCreativeModule` | `<EffectCreative>` | `v-surfer/css/effect-creative` |
 | `EffectCubeModule` | `<EffectCube>` | `v-surfer/css/effect-cube` |
 | `EffectCardsModule` | `<EffectCards>` | `v-surfer/css/effect-cards` |
+| `EffectDrumModule` | `<EffectDrum>` | `v-surfer/css/effect-drum` |
 
 ## Options
 

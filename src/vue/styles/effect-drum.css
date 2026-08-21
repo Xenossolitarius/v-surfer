@@ -1,0 +1,39 @@
+/* The cylinder turns inside its window, like a reel. The container's overflow is written
+   inline by Surfer, so use the effect's own `overflow` option — a stylesheet rule here
+   would lose to that inline style. */
+.v-surfer-drum {
+  .v-surfer-slide {
+    pointer-events: none;
+    transition-property: transform, opacity;
+    .v-surfer-slide {
+      pointer-events: none;
+    }
+  }
+  .v-surfer-slide-active {
+    &,
+    & .v-surfer-slide-active {
+      pointer-events: auto;
+    }
+  }
+}
+/* Only when the drum hides its far side. The effect zeroes those faces' opacity anyway;
+   this is what stops a face flashing its mirrored back mid-transition, as it swings
+   through the quarter turn while its opacity is still fading out. With `hideBackFace: false`
+   it must NOT apply — the browser would cull the far side no matter what opacity it has,
+   and a drum with gaps between its faces would stay see-through. */
+.v-surfer-drum-hide-back {
+  .v-surfer-slide,
+  .v-surfer-slide-shadow-drum {
+    backface-visibility: hidden;
+  }
+}
+/* Drum slide shadows start */
+.v-surfer-drum {
+  .v-surfer-slide-shadow-drum.v-surfer-slide-shadow-top,
+  .v-surfer-slide-shadow-drum.v-surfer-slide-shadow-bottom,
+  .v-surfer-slide-shadow-drum.v-surfer-slide-shadow-left,
+  .v-surfer-slide-shadow-drum.v-surfer-slide-shadow-right {
+    z-index: 0;
+  }
+}
+/* Drum slide shadows end */

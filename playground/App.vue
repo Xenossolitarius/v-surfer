@@ -22,7 +22,11 @@ import KitEffectCoverflow, { EffectCoverflowModule } from '../src/vue/effects/co
 import KitEffectCreative, { EffectCreativeModule } from '../src/vue/effects/creative';
 import KitEffectCube, { EffectCubeModule } from '../src/vue/effects/cube';
 import KitEffectCards, { EffectCardsModule } from '../src/vue/effects/cards';
+import KitEffectDrum, { EffectDrumModule } from '../src/vue/effects/drum';
 import { CORE_EVENT_NAMES } from '../src/vue';
+// The kit's own stylesheets — without these the playground renders no perspective, no
+// effect CSS and unstyled chrome, so the 3D effects cannot be judged here at all.
+import '../src/vue/styles/index.css';
 import './playground.css';
 
 interface SlideItem {
@@ -40,6 +44,7 @@ const allModules = [
   NavigationModule, PaginationModule, ScrollbarModule, KeyboardModule, MousewheelModule,
   ControllerModule, AutoplayModule, A11yModule, EffectFadeModule, EffectFlipModule,
   EffectCoverflowModule, EffectCreativeModule, EffectCubeModule, EffectCardsModule,
+  EffectDrumModule,
 ];
 
 // ── The full control surface, one reactive object so every input is `v-model="p.x"`.
@@ -100,6 +105,9 @@ const p = reactive({
   virtualAutoSlidesPerView: 0,
   // Effect
   effect: 'slide',
+  drumTilt: 0,
+  drumOverflow: 'fit' as 'fit' | 'spill' | 'clip',
+  drumHideBackFace: true,
   // Modules (toggle + their options)
   navigation: true,
   navHideOnClick: false,
@@ -437,6 +445,18 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
                 <option value="creative">creative</option>
                 <option value="cube">cube</option>
                 <option value="cards">cards</option>
+                <option value="drum">drum</option>
+              </select>
+            </label>
+            <label v-if="p.effect === 'drum'" class="num">drum tilt (col A)
+              <input type="number" min="-80" max="80" step="5" v-model.number="p.drumTilt" />
+            </label>
+            <label v-if="p.effect === 'drum'"><input type="checkbox" v-model="p.drumHideBackFace" /> drum hideBackFace (col A)</label>
+            <label v-if="p.effect === 'drum'" class="num">drum overflow
+              <select v-model="p.drumOverflow">
+                <option value="fit">fit · shrink to stay inside</option>
+                <option value="spill">spill · out of the box</option>
+                <option value="clip">clip · let it be cut</option>
               </select>
             </label>
           </div>
@@ -554,7 +574,9 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :virtual="virtualGroup"
             :touch="touchGroup"
             :modules="allModules"
+            :config="{ drum: { tilt: p.drumTilt, overflow: p.drumOverflow, hideBackFace: p.drumHideBackFace } }"
             :on-ready="onPropsReady"
+            :key="`a-drum-${p.drumTilt}-${p.drumOverflow}-${p.drumHideBackFace}`"
             class="slider"
             :style="{ height: p.vertical ? '320px' : undefined }"
           >
@@ -585,6 +607,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCreative v-if="p.effect === 'creative'" />
             <KitEffectCube v-if="p.effect === 'cube'" />
             <KitEffectCards v-if="p.effect === 'cards'" />
+            <KitEffectDrum v-if="p.effect === 'drum'" />
           </Surfer>
         </section>
 
@@ -644,6 +667,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCreative v-if="p.effect === 'creative'" />
             <KitEffectCube v-if="p.effect === 'cube'" />
             <KitEffectCards v-if="p.effect === 'cards'" />
+            <KitEffectDrum v-if="p.effect === 'drum'" />
           </Surfer>
           <div class="nav-row">
             <button @click="host.engine.slidePrev()">‹ Prev</button>
@@ -806,6 +830,12 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
   box-sizing: border-box;
 }
 .slide-box.small { height: 120px; font-size: 14px; }
+/* The drum sizes each face from slidesPerView, so its content fills the face instead of
+   the fixed height the flat demos use. Vertical only — horizontally the slider takes its
+   height FROM the slide box, so filling there would collapse it. */
+.v-surfer-vertical.v-surfer-drum .slide-box {
+  height: 100%;
+}
 .nav-row { margin-top: 10px; display: flex; gap: 8px; }
 .ap-timer {
   position: relative;
