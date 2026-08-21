@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 const dist = resolve(__dirname, '../../dist');
 const KIT_STYLES = [
   'core', 'navigation', 'pagination', 'scrollbar', 'a11y', 'free-mode',
-  'effect-fade', 'effect-flip', 'effect-coverflow', 'effect-creative', 'effect-cube', 'effect-cards', 'effect-drum',
+  'effect-fade', 'effect-flip', 'effect-coverflow', 'effect-creative', 'effect-cube', 'effect-cards', 'effect-drum', 'effect-deck',
 ];
 
 describe('kit CSS build artifacts (run `pnpm build` first)', () => {

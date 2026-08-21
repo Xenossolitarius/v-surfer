@@ -28,6 +28,7 @@ const KIT_STYLES = [
   'effect-cube',
   'effect-cards',
   'effect-drum',
+  'effect-deck',
 ];
 
 const banner = [

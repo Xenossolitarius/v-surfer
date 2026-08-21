@@ -19,6 +19,8 @@ const COMPONENTS = [
   'EffectCube',
   'EffectCards',
   'EffectDrum',
+  'EffectDeck',
+  'StepThrough',
 ];
 const MODULES: [string, string][] = [
   ['NavigationModule', 'navigation'],
@@ -36,6 +38,8 @@ const MODULES: [string, string][] = [
   ['EffectCubeModule', 'cube'],
   ['EffectCardsModule', 'cards'],
   ['EffectDrumModule', 'drum'],
+  ['EffectDeckModule', 'deck'],
+  ['StepThroughModule', 'stepThrough'],
 ];
 
 describe('vue barrel surface', () => {

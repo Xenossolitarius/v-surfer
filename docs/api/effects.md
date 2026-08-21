@@ -26,6 +26,7 @@ import 'v-surfer/css/effect-fade'
 | Cube | `EffectCubeModule` / `<EffectCube>` | `cube` | `v-surfer/css/effect-cube` |
 | Cards | `EffectCardsModule` / `<EffectCards>` | `cards` | `v-surfer/css/effect-cards` |
 | Drum | `EffectDrumModule` / `<EffectDrum>` | `drum` | `v-surfer/css/effect-drum` |
+| Deck | `EffectDeckModule` / `<EffectDeck>` | `deck` | `v-surfer/css/effect-deck` |
 
 ## Fade
 
@@ -265,5 +266,56 @@ to 60° (`1.5 × 60 = 90`). What it deliberately does *not* do is spread the fac
 `360 / slideCount` to close the cylinder — that gives a *short* list a *wider* step, which
 pushes its neighbours out of sight and leaves three faces showing instead of five. Pass a
 number for full control; a step too small for the list leaves a wedge you can see through.
+
+No CSS custom properties.
+
+## Deck
+
+A fanned stack of cards: every slide sits on the centre of the window, spread sideways and
+pushed back a step at a time. Nothing rotates and, by default, nothing is scaled — the
+container's `perspective` is what shrinks the cards as they recede, which is what keeps a
+deck reading as one stack seen face-on rather than a carousel curving away.
+
+The deck wants **cards narrower than the window**, or the front one covers the whole stack:
+`:slides-per-view="1.25"` leaves each card at 80% of the window, which is the proportion the
+design this came from uses. It forces `centeredSlides` (the front card is the active slide)
+and sizes `loopAdditionalSlides` to keep the stack populated either side.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `spread` | `number \| string` | `'12%'` | How far each step fans out along the axis. A number is px; a string is any CSS length, so `'12%'` is a share of the card's own width and holds as it resizes |
+| `depth` | `number` | `150` | How far each step recedes from the viewer, in px |
+| `limit` | `number \| 'auto'` | `'auto'` | How many cards deep the stack goes each side; `'auto'` is half the list |
+| `scale` | `number` | `1` | Size of the deepest card, as a fraction. `1` leaves the shrinking to the perspective |
+| `opacity` | `number` | `1` | Opacity of the deepest card. `1` disables the falloff |
+| `shuffle` | `boolean` | `true` | Send the arriving card behind the stack for the length of the move |
+| `slideShadows` | `boolean` | `true` | Darken each card by how deep in the stack it sits |
+
+```vue
+<Surfer
+  :modules="[EffectDeckModule]"
+  :slides-per-view="1.25"
+  loop
+  :config="{ deck: { spread: '12%', depth: 150 } }"
+>
+  <Item v-for="n in 6" :key="n">{{ n }}</Item>
+  <EffectDeck />
+</Surfer>
+```
+
+`shuffle` is the animation, and it is the reason this effect exists rather than being a
+`creative` preset. The card being promoted to the front travels **behind** the stack and
+takes the top only once it lands; painted in front from the start of the move, it cuts
+straight through every card it passes. It is derived from the move itself, so there is no
+timing to configure and nothing to keep in sync with `speed`. Turn it off and the paint
+order follows depth at all times.
+
+The fan is a closed ring, like the drum's cylinder: the card half a list away sits at the
+far edge of the stack rather than trailing off one side, and `limit` pins anything deeper
+so a long list piles up at the back instead of marching out of the window. A card changing
+sides at the seam is not animated across the fan — see the drum's note on the same seam.
+
+Pair it with [`stepThrough`](./modules/step-through.md) to make a jump of several cards
+shuffle through the ones in between instead of sliding straight there.
 
 No CSS custom properties.

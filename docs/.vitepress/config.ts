@@ -70,6 +70,7 @@ export default defineConfig({
                 { text: 'Mousewheel', link: '/api/modules/mousewheel' },
                 { text: 'Controller', link: '/api/modules/controller' },
                 { text: 'Autoplay', link: '/api/modules/autoplay' },
+                { text: 'Step-through', link: '/api/modules/step-through' },
                 { text: 'A11y', link: '/api/modules/a11y' },
               ],
             },

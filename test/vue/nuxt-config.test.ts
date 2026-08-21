@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { resolveModuleSetup } from '../../src/vue/nuxt-config';
 
 describe('resolveModuleSetup — components', () => {
-  it('default: 17 components, Surfer prefix, from v-surfer/vue', () => {
+  it('default: 19 components, Surfer prefix, from v-surfer/vue', () => {
     const { components } = resolveModuleSetup();
-    expect(components).toHaveLength(17);
+    expect(components).toHaveLength(19);
     expect(components.every((c) => c.filePath === 'v-surfer/vue')).toBe(true);
     expect(components.find((c) => c.export === 'Surfer')).toEqual({
       name: 'Surfer',
@@ -57,9 +57,9 @@ describe('resolveModuleSetup — css', () => {
 });
 
 describe('resolveModuleSetup — module auto-imports', () => {
-  it('exposes the 15 module objects, all from v-surfer/vue', () => {
+  it('exposes the 17 module objects, all from v-surfer/vue', () => {
     const { imports } = resolveModuleSetup();
-    expect(imports).toHaveLength(15);
+    expect(imports).toHaveLength(17);
     expect(imports.every((i) => i.from === 'v-surfer/vue')).toBe(true);
     const names = imports.map((i) => i.name);
     expect(names).toContain('NavigationModule');
@@ -71,6 +71,6 @@ describe('resolveModuleSetup — module auto-imports', () => {
   });
 
   it('module imports are independent of components: false', () => {
-    expect(resolveModuleSetup({ components: false }).imports).toHaveLength(15);
+    expect(resolveModuleSetup({ components: false }).imports).toHaveLength(17);
   });
 });

@@ -16,6 +16,7 @@ export { default as Keyboard, KeyboardModule } from './modules/keyboard';
 export { default as Mousewheel, MousewheelModule } from './modules/mousewheel';
 export { default as Controller, ControllerModule } from './modules/controller';
 export { default as Autoplay, AutoplayModule } from './modules/autoplay';
+export { default as StepThrough, StepThroughModule } from './modules/step-through';
 export { default as A11y, A11yModule } from './modules/a11y';
 export { default as EffectFade, EffectFadeModule } from './effects/fade';
 export { default as EffectFlip, EffectFlipModule } from './effects/flip';
@@ -24,6 +25,7 @@ export { default as EffectCreative, EffectCreativeModule } from './effects/creat
 export { default as EffectCube, EffectCubeModule } from './effects/cube';
 export { default as EffectCards, EffectCardsModule } from './effects/cards';
 export { default as EffectDrum, EffectDrumModule } from './effects/drum';
+export { default as EffectDeck, EffectDeckModule } from './effects/deck';
 export {
   useSurferHost,
   injectHost,

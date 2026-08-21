@@ -59,6 +59,10 @@
       "types": "./styles/effect-drum.css.d.ts",
       "default": "./styles/effect-drum.css"
     },
+    "./css/effect-deck": {
+      "types": "./styles/effect-deck.css.d.ts",
+      "default": "./styles/effect-deck.css"
+    },
     "./css/free-mode": {
       "types": "./styles/free-mode.css.d.ts",
       "default": "./styles/free-mode.css"

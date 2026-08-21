@@ -23,6 +23,8 @@ import KitEffectCreative, { EffectCreativeModule } from '../src/vue/effects/crea
 import KitEffectCube, { EffectCubeModule } from '../src/vue/effects/cube';
 import KitEffectCards, { EffectCardsModule } from '../src/vue/effects/cards';
 import KitEffectDrum, { EffectDrumModule } from '../src/vue/effects/drum';
+import KitEffectDeck, { EffectDeckModule } from '../src/vue/effects/deck';
+import KitStepThrough, { StepThroughModule } from '../src/vue/modules/step-through';
 import { CORE_EVENT_NAMES } from '../src/vue';
 // The kit's own stylesheets — without these the playground renders no perspective, no
 // effect CSS and unstyled chrome, so the 3D effects cannot be judged here at all.
@@ -45,6 +47,8 @@ const allModules = [
   ControllerModule, AutoplayModule, A11yModule, EffectFadeModule, EffectFlipModule,
   EffectCoverflowModule, EffectCreativeModule, EffectCubeModule, EffectCardsModule,
   EffectDrumModule,
+  EffectDeckModule,
+  StepThroughModule,
 ];
 
 // ── The full control surface, one reactive object so every input is `v-model="p.x"`.
@@ -108,6 +112,11 @@ const p = reactive({
   drumTilt: 0,
   drumOverflow: 'fit' as 'fit' | 'spill' | 'clip',
   drumHideBackFace: true,
+  deckSpread: '12%',
+  deckDepth: 150,
+  deckShuffle: true,
+  stepThrough: false,
+  stepMaxSteps: 0,
   // Modules (toggle + their options)
   navigation: true,
   navHideOnClick: false,
@@ -446,12 +455,20 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
                 <option value="cube">cube</option>
                 <option value="cards">cards</option>
                 <option value="drum">drum</option>
+                <option value="deck">deck</option>
               </select>
             </label>
             <label v-if="p.effect === 'drum'" class="num">drum tilt (col A)
               <input type="number" min="-80" max="80" step="5" v-model.number="p.drumTilt" />
             </label>
             <label v-if="p.effect === 'drum'"><input type="checkbox" v-model="p.drumHideBackFace" /> drum hideBackFace (col A)</label>
+            <label v-if="p.effect === 'deck'" class="num">deck spread (col A)
+              <input type="text" size="6" v-model="p.deckSpread" />
+            </label>
+            <label v-if="p.effect === 'deck'" class="num">deck depth (col A)
+              <input type="number" min="0" max="600" step="25" v-model.number="p.deckDepth" />
+            </label>
+            <label v-if="p.effect === 'deck'"><input type="checkbox" v-model="p.deckShuffle" /> deck shuffle (col A)</label>
             <label v-if="p.effect === 'drum'" class="num">drum overflow
               <select v-model="p.drumOverflow">
                 <option value="fit">fit · shrink to stay inside</option>
@@ -520,6 +537,10 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
               <label class="mod-head"><input type="checkbox" v-model="p.a11y" /> a11y</label>
             </div>
             <div class="mod">
+              <label class="mod-head"><input type="checkbox" v-model="p.stepThrough" /> stepThrough</label>
+              <label v-if="p.stepThrough" class="num">maxSteps <input type="number" min="0" max="10" v-model.number="p.stepMaxSteps" /></label>
+            </div>
+            <div class="mod">
               <label class="mod-head"><input type="checkbox" v-model="p.controller" /> controller</label>
               <template v-if="p.controller">
                 <label class="num">by
@@ -574,9 +595,13 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :virtual="virtualGroup"
             :touch="touchGroup"
             :modules="allModules"
-            :config="{ drum: { tilt: p.drumTilt, overflow: p.drumOverflow, hideBackFace: p.drumHideBackFace } }"
+            :config="{
+              drum: { tilt: p.drumTilt, overflow: p.drumOverflow, hideBackFace: p.drumHideBackFace },
+              deck: { spread: p.deckSpread, depth: p.deckDepth, shuffle: p.deckShuffle },
+              stepThrough: { maxSteps: p.stepMaxSteps },
+            }"
             :on-ready="onPropsReady"
-            :key="`a-drum-${p.drumTilt}-${p.drumOverflow}-${p.drumHideBackFace}`"
+            :key="`a-drum-${p.drumTilt}-${p.drumOverflow}-${p.drumHideBackFace}-${p.deckSpread}-${p.deckDepth}-${p.deckShuffle}`"
             class="slider"
             :style="{ height: p.vertical ? '320px' : undefined }"
           >
@@ -608,6 +633,8 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCube v-if="p.effect === 'cube'" />
             <KitEffectCards v-if="p.effect === 'cards'" />
             <KitEffectDrum v-if="p.effect === 'drum'" />
+            <KitEffectDeck v-if="p.effect === 'deck'" />
+            <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
           </Surfer>
         </section>
 
@@ -668,6 +695,8 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCube v-if="p.effect === 'cube'" />
             <KitEffectCards v-if="p.effect === 'cards'" />
             <KitEffectDrum v-if="p.effect === 'drum'" />
+            <KitEffectDeck v-if="p.effect === 'deck'" />
+            <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
           </Surfer>
           <div class="nav-row">
             <button @click="host.engine.slidePrev()">‹ Prev</button>

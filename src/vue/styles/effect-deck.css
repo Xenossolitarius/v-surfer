@@ -1,0 +1,25 @@
+/* A fanned stack of cards, all sitting on the centre of the window. Only the front card
+   takes pointer events; the ones behind it are there to be looked at, and the consumer
+   decides what a click on them means. */
+.v-surfer-deck {
+  .v-surfer-slide {
+    pointer-events: none;
+    /* z-index is deliberately absent: the paint order has to switch the instant the effect
+       says so (see the shuffle in effects/deck.ts), never fade or interpolate into place. */
+    transition-property: transform, opacity;
+  }
+  .v-surfer-slide-active {
+    &,
+    & .v-surfer-slide-active {
+      pointer-events: auto;
+    }
+  }
+}
+/* Deck slide shadows start */
+.v-surfer-deck {
+  .v-surfer-slide-shadow-deck {
+    z-index: 0;
+    border-radius: inherit;
+  }
+}
+/* Deck slide shadows end */

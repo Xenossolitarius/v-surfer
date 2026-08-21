@@ -20,6 +20,7 @@
 import type { ComputedSlide, EngineState } from '../types';
 import type { EffectCtx, ShadowSpec, SlideStyle } from '../../vue/effects/base';
 import { getRotateFix } from '../../vue/effects/rotate-fix';
+import { wrapRingProgress } from './ring';
 
 /** What the drum does when a lean swings its faces past the edge of the window. */
 export type DrumOverflow = 'fit' | 'spill' | 'clip';
@@ -159,8 +160,7 @@ export function drumFitScale(
  * `rotate` steep enough to over-fill the cylinder keeps wrapping sanely.
  */
 export function drumAngle(progress: number, rotate: number, slideCount: number): number {
-  const wrapped =
-    slideCount > 0 ? progress - slideCount * Math.round(progress / slideCount) : progress;
+  const wrapped = wrapRingProgress(progress, slideCount);
   const a = (((wrapped * rotate) % 360) + 360) % 360;
   return a > 180 ? a - 360 : a;
 }
