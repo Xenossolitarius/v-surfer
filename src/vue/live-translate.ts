@@ -34,6 +34,10 @@ export function readWrapperTranslate(
  * un-mirroring of frozen `getSwiperTranslate` (`if (rtl) currentTranslate = -currentTranslate`;
  * vertical rtl is cosmetic and stays canonical).
  *
+ * Callers must skip this under `virtualTranslate`: the wrapper is parked there and the
+ * slides carry the movement, so it reads a parseable identity matrix (0) that measures
+ * nothing. Both callers guard — see host.getTranslate() and the grab-to-stop pointerdown.
+ *
  * This is intentionally NOT `state.translate`: the engine commits the DESTINATION
  * translate the moment a transition starts, and the CSS transition interpolates purely
  * inside the browser. Mid-flight, the strip's visual position exists nowhere in JS

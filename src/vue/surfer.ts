@@ -477,11 +477,16 @@ const Surfer = defineComponent({
       bindDragListeners();
       // Grab-to-stop: hand the engine the wrapper's live rendered position so grabbing a
       // mid-flight strip catches it where the finger caught it (see Engine.pointerStart).
-      const liveTranslate = readLiveTranslate(
-        wrapperEl.value,
-        state.value.layout.direction,
-        state.value.layout.rtl,
-      );
+      // Only the wrapper's own transform carries that position. Under virtualTranslate the
+      // wrapper is parked and the slides move instead, so it reads a perfectly parseable
+      // identity matrix — 0 — which is not a measurement of anything: the engine would take
+      // it for the live position and rewind the strip to the start on any pointerdown that
+      // lands mid-transition (a click a moment after a swipe undoes the swipe). Withholding
+      // it leaves the transition to run, and the first real move still interrupts it
+      // (Engine.pointerMove) exactly as frozen does. Mirrors host.getTranslate().
+      const liveTranslate = virtualTranslate.value
+        ? undefined
+        : readLiveTranslate(wrapperEl.value, state.value.layout.direction, state.value.layout.rtl);
       const wasAnimating = engine.state.animating;
       engine.pointerStart(
         { x: e.clientX, y: e.clientY, time: e.timeStamp },

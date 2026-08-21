@@ -1,7 +1,13 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { nextTick } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import { mountKitSurfer, type MountedKit } from '../../test/setup/browser-harness';
-import '../../src/vue/styles/core.css';
+import Surfer from '../../src/vue/surfer';
+import Item from '../../src/vue/item';
+import type { ModuleHost } from '../../src/vue/module-host';
+import EffectFade, { EffectFadeModule } from '../../src/vue/effects/fade';
+import EffectDrum, { EffectDrumModule } from '../../src/vue/effects/drum';
+import EffectDeck, { EffectDeckModule } from '../../src/vue/effects/deck';
+import '../../src/vue/styles/index.css';
 
 let kitMounted: MountedKit | undefined;
 
@@ -164,4 +170,97 @@ describe('grab mid-transition (browser, real CSS transitions)', () => {
     expect(host.state.value.activeIndex).toBe(0);
     expect(host.state.value.translate).toBeCloseTo(0, 0);
   });
+});
+
+/**
+ * The same grab, under an effect that parks the wrapper.
+ *
+ * `virtualTranslate` effects leave the wrapper alone and move the slides themselves, so
+ * the wrapper's computed transform is the identity matrix — a perfectly readable
+ * measurement that says "the strip is at 0", which is not a measurement of anything.
+ * Taking it for the live position rewinds the whole strip to the start on any pointerdown
+ * that lands mid-transition: a plain click a moment after a swipe undoes the swipe.
+ */
+const VT_EFFECTS = [
+  { name: 'fade', module: EffectFadeModule, component: EffectFade },
+  { name: 'drum', module: EffectDrumModule, component: EffectDrum },
+  { name: 'deck', module: EffectDeckModule, component: EffectDeck },
+] as const;
+
+let vtApp: App | undefined;
+let vtEl: HTMLElement | undefined;
+
+function mountVt(effect: (typeof VT_EFFECTS)[number]): () => ModuleHost {
+  vtEl = document.createElement('div');
+  vtEl.style.cssText = 'width:600px;height:240px';
+  document.body.appendChild(vtEl);
+
+  let resolved: ModuleHost | null = null;
+  vtApp = createApp({
+    render() {
+      return h(
+        Surfer,
+        {
+          modules: [effect.module],
+          speed: 3000,
+          initialSlide: 3,
+          style: { width: '100%', height: '100%' },
+          onReady: (h2: ModuleHost) => {
+            resolved = h2;
+          },
+        },
+        {
+          default: () => [
+            ...Array.from({ length: 6 }, (_, i) =>
+              h(Item, { data: i, key: i }, { default: () => h('div', `Slide ${i + 1}`) }),
+            ),
+            h(effect.component),
+          ],
+        },
+      );
+    },
+  });
+  vtApp.mount(vtEl);
+  return () => {
+    if (!resolved) throw new Error('host not ready');
+    return resolved;
+  };
+}
+
+afterEach(() => {
+  vtApp?.unmount();
+  vtEl?.remove();
+  vtApp = undefined;
+  vtEl = undefined;
+});
+
+describe('grab mid-transition under a virtualTranslate effect', () => {
+  for (const effect of VT_EFFECTS) {
+    it(`${effect.name}: a click mid-transition leaves the move alone instead of rewinding it`, async () => {
+      const host = mountVt(effect);
+      await settle();
+      const container = vtEl!.querySelector('.v-surfer') as HTMLElement;
+      const wrapper = host().wrapperEl.value as HTMLElement;
+
+      host().engine.slideNext(); // 3 → 4, over 3000ms
+      await wait(400); // mid-flight
+      const target = host().state.value.translate;
+      // sanity: the wrapper is parked, so its transform says 0 while the strip is elsewhere
+      expect(liveX(wrapper)).toBe(0);
+      expect(Math.abs(target)).toBeGreaterThan(100);
+
+      // a plain click: pointerdown, pointerup, no movement in between
+      fire('pointerdown', 300, container);
+      await settle();
+      expect(host().state.value.translate).toBe(target);
+      expect(host().state.value.animating).toBe(true);
+
+      fire('pointerup', 300, document);
+      await wait(3200);
+      await settle();
+      // the swipe still lands where it was going — the click did not undo it
+      expect(host().state.value.activeIndex).toBe(4);
+      expect(host().state.value.translate).toBe(target);
+    });
+  }
 });
