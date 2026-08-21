@@ -19,6 +19,14 @@ export interface EngineParamsInput {
   virtualAutoSlidesPerView?: number;
   spaceBetween?: number;
   speed?: number;
+  /**
+   * CSS timing function for every transition the engine drives — the curve to the
+   * `speed` it already reports. Empty (the default) leaves it to the stylesheet, which
+   * is where the `--v-surfer-*-transition-timing-function` vars live. Any timing
+   * function will do: `'ease-out'`, `'cubic-bezier(0.05, 0.9, 0.1, 1)'`, `'steps(4)'`.
+   * The engine never interprets it; it travels with the duration to whoever renders.
+   */
+  easing?: string;
   initialSlide?: number;
   slidesPerGroup?: number;
   slidesPerGroupSkip?: number;
@@ -157,6 +165,11 @@ export interface ComputedSlide<T> {
 export interface EngineState<T> {
   translate: number;
   transitionDuration: number;
+  /**
+   * The timing function this transition asked for — `easing` (per call, else the param).
+   * Empty means unspecified: assign it as-is and the stylesheet decides.
+   */
+  transitionTimingFunction: string;
   activeIndex: number;
   realIndex: number;
   /** The activeIndex value from before the most recent change (= frozen surfer.previousIndex). */
@@ -264,10 +277,10 @@ export interface Engine<T> {
   addSlide(index: number, slides: SlideInput<T> | SlideInput<T>[]): void;
   removeSlide(indexes: number | number[]): void;
   removeAllSlides(): void;
-  slideTo(index: number, opts?: { speed?: number; runCallbacks?: boolean }): void;
-  slideNext(opts?: { speed?: number }): void;
-  slidePrev(opts?: { speed?: number }): void;
-  slideToLoop(realIndex: number, opts?: { speed?: number }): void;
+  slideTo(index: number, opts?: { speed?: number; runCallbacks?: boolean; easing?: string }): void;
+  slideNext(opts?: { speed?: number; easing?: string }): void;
+  slidePrev(opts?: { speed?: number; easing?: string }): void;
+  slideToLoop(realIndex: number, opts?: { speed?: number; easing?: string }): void;
   /** Free-scrub to a logical progress fraction (0 = beginning, 1 = end); no snap, no transition. */
   setProgress(progress: number): void;
   /**
@@ -283,9 +296,14 @@ export interface Engine<T> {
    * follow a master into drag-overshoot) with an optional transition duration,
    * recompute activeIndex, and commit/emit. Used by the controller link.
    */
-  setTranslate(translate: number, opts?: { speed?: number }): void;
+  setTranslate(translate: number, opts?: { speed?: number; easing?: string }): void;
   /** Snap the current (possibly free) position to the closest slide. `threshold` overrides the frozen 0.5 rule. */
-  slideToClosest(opts?: { speed?: number; runCallbacks?: boolean; threshold?: number }): void;
+  slideToClosest(opts?: {
+    speed?: number;
+    runCallbacks?: boolean;
+    threshold?: number;
+    easing?: string;
+  }): void;
   /**
    * Begin a drag. `opts.liveTranslate` is the wrapper's LIVE rendered translate in the
    * engine's canonical sign (the DOM layer reads the computed transform and un-mirrors

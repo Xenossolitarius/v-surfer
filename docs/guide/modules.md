@@ -48,9 +48,10 @@ Per-module options can be passed either as props on the component or via `<Surfe
 | `ControllerModule` | `<Controller>` | — | Link sliders together |
 | `AutoplayModule` | `<Autoplay>` | — | Auto-advance |
 | `StepThroughModule` | `<StepThrough>` | — | Walk multi-slide jumps one at a time |
+| `TweenModule` | `<Tween>` | — | Drive moves in JS, on any curve |
 | `A11yModule` | `<A11y>` | `v-surfer/css/a11y` | ARIA roles & live regions |
 
-Components without a CSS entry (Keyboard, Mousewheel, Controller, Autoplay, StepThrough) add no styles of their own.
+Components without a CSS entry (Keyboard, Mousewheel, Controller, Autoplay, StepThrough, Tween) add no styles of their own.
 
 ## Module APIs & events
 

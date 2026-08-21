@@ -45,3 +45,26 @@ CSS custom properties use the `--v-surfer-` prefix. Each feature exposes its own
 ```
 
 Override them on the container (or any ancestor) to theme a slider without touching the shipped stylesheets.
+
+## The transition curve
+
+Two vars set the curve every engine-driven move follows:
+
+```css
+.v-surfer {
+  /* a plain strip: slide, coverflow */
+  --v-surfer-wrapper-transition-timing-function: cubic-bezier(0.05, 0.9, 0.1, 1);
+  /* the effects that park the wrapper and move the slides: fade, flip, cards,
+     creative, drum, deck */
+  --v-surfer-slide-transition-timing-function: cubic-bezier(0.05, 0.9, 0.1, 1);
+}
+```
+
+Either takes any CSS timing function, overshoot included — a bezier whose control points
+leave `0…1` sails past the slide and settles back on it.
+
+Prefer these when the curve is part of the design. Reach for the [`easing`](/api/parameters)
+param when it has to change at runtime or differ per move (`goTo(4, { easing: 'linear' })`);
+it writes the same property inline, so it wins over both vars. Neither can express a spring
+or a curve that oscillates — that needs the [tween module](/api/modules/tween), which drives
+frames in JS instead.

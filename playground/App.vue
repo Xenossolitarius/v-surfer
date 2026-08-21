@@ -25,6 +25,7 @@ import KitEffectCards, { EffectCardsModule } from '../src/vue/effects/cards';
 import KitEffectDrum, { EffectDrumModule } from '../src/vue/effects/drum';
 import KitEffectDeck, { EffectDeckModule } from '../src/vue/effects/deck';
 import KitStepThrough, { StepThroughModule } from '../src/vue/modules/step-through';
+import KitTween, { TweenModule } from '../src/vue/modules/tween';
 import { CORE_EVENT_NAMES } from '../src/vue';
 // The kit's own stylesheets — without these the playground renders no perspective, no
 // effect CSS and unstyled chrome, so the 3D effects cannot be judged here at all.
@@ -48,7 +49,7 @@ const allModules = [
   EffectCoverflowModule, EffectCreativeModule, EffectCubeModule, EffectCardsModule,
   EffectDrumModule,
   EffectDeckModule,
-  StepThroughModule,
+  StepThroughModule, TweenModule,
 ];
 
 // ── The full control surface, one reactive object so every input is `v-model="p.x"`.
@@ -117,6 +118,9 @@ const p = reactive({
   deckShuffle: true,
   stepThrough: false,
   stepMaxSteps: 0,
+  easing: '',
+  tween: false,
+  tweenEase: 'easeOutCubic',
   // Modules (toggle + their options)
   navigation: true,
   navHideOnClick: false,
@@ -149,6 +153,16 @@ const p = reactive({
 });
 
 const dir = (): 'vertical' | 'horizontal' => (p.vertical ? 'vertical' : 'horizontal');
+
+// Curves for the tween module. Anything but the first two is out of reach of a
+// cubic-bezier: the spring oscillates, and the overshoot sails past and settles back.
+const EASES: Record<string, (t: number) => number> = {
+  easeOutCubic: (t) => 1 - (1 - t) ** 3,
+  linear: (t) => t,
+  spring: (t) => 1 - Math.exp(-6 * t) * Math.cos(9 * t),
+  overshoot: (t) => (t < 0.6 ? t * 1.9 : 1.14 - (t - 0.6) * 0.35),
+};
+const tweenEaseFn = computed(() => EASES[p.tweenEase] ?? EASES.easeOutCubic);
 
 // Grouped object props for the props-driven column (showcases the grouped API).
 const centeredGroup = computed(() => ({
@@ -372,6 +386,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <label><input type="checkbox" v-model="p.vertical" /> vertical</label>
             <label class="num">initialSlide <input type="number" min="0" max="20" v-model.number="p.initialSlide" /></label>
             <label class="num">speed <input type="number" min="0" max="2000" step="50" v-model.number="p.speed" /></label>
+            <label class="num">easing <input type="text" size="22" placeholder="cubic-bezier(.05,.9,.1,1)" v-model="p.easing" /></label>
             <label class="num">slidesPerGroup <input type="number" min="1" max="4" v-model.number="p.slidesPerGroup" /></label>
             <label class="num">slidesPerGroupSkip <input type="number" min="0" max="4" v-model.number="p.slidesPerGroupSkip" /></label>
             <label><input type="checkbox" v-model="p.slidesPerGroupAuto" /> slidesPerGroupAuto</label>
@@ -539,6 +554,15 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <div class="mod">
               <label class="mod-head"><input type="checkbox" v-model="p.stepThrough" /> stepThrough</label>
               <label v-if="p.stepThrough" class="num">maxSteps <input type="number" min="0" max="10" v-model.number="p.stepMaxSteps" /></label>
+              <label class="mod-head"><input type="checkbox" v-model="p.tween" /> tween (JS frames)</label>
+              <label v-if="p.tween" class="num">ease
+                <select v-model="p.tweenEase">
+                  <option value="easeOutCubic">easeOutCubic</option>
+                  <option value="linear">linear</option>
+                  <option value="spring">spring · two bounces</option>
+                  <option value="overshoot">overshoot · past and back</option>
+                </select>
+              </label>
             </div>
             <div class="mod">
               <label class="mod-head"><input type="checkbox" v-model="p.controller" /> controller</label>
@@ -583,6 +607,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :loop="p.loop"
             :rewind="p.rewind"
             :speed="p.speed"
+            :easing="p.easing || undefined"
             :initial-slide="p.initialSlide"
             :auto-height="p.autoHeight"
             :css-mode="p.cssMode"
@@ -635,6 +660,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectDrum v-if="p.effect === 'drum'" />
             <KitEffectDeck v-if="p.effect === 'deck'" />
             <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
+            <KitTween v-if="p.tween" :ease="tweenEaseFn" />
           </Surfer>
         </section>
 
@@ -697,6 +723,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectDrum v-if="p.effect === 'drum'" />
             <KitEffectDeck v-if="p.effect === 'deck'" />
             <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
+            <KitTween v-if="p.tween" :ease="tweenEaseFn" />
           </Surfer>
           <div class="nav-row">
             <button @click="host.engine.slidePrev()">‹ Prev</button>

@@ -76,6 +76,7 @@ const ENGINE_PROPS = {
   virtualAutoSlidesPerView: { type: Number, default: undefined },
   spaceBetween: { type: Number, default: undefined },
   speed: { type: Number, default: undefined },
+  easing: { type: String, default: undefined },
   initialSlide: { type: Number, default: undefined },
   slidesPerGroup: { type: Number, default: undefined },
   slidesPerGroupSkip: { type: Number, default: undefined },
@@ -210,6 +211,7 @@ const Surfer = defineComponent({
       wrapperEl,
       slideEls,
       virtualTranslate,
+      transitionOwner,
       effectClasses,
       effectOverflow,
       coreEmit,
@@ -625,10 +627,12 @@ const Surfer = defineComponent({
           state.value.transitionDuration,
           // Re-arm for a move that starts while the previous one is still animating.
           state.value.activeIndex,
+          transitionOwner.value,
         ] as const,
-      ([vt, animating, duration]) => {
+      ([vt, animating, duration, , owner]) => {
         clearVtSettle();
-        if (!vt || !animating) return;
+        // A frame-driver owns the whole transition, including ending it.
+        if (!vt || !animating || owner) return;
         vtSettleTimer = setTimeout(
           () => {
             vtSettleTimer = undefined;
@@ -907,7 +911,17 @@ const Surfer = defineComponent({
                       ? {}
                       : {
                           transform: `translate3d(${tx}px, ${ty}px, 0px)`,
-                          transitionDuration: `${s.transitionDuration}ms`,
+                          // Frame-driven: each position IS the animation, so a CSS
+                          // duration would interpolate between frames and lag behind.
+                          transitionDuration: transitionOwner.value
+                            ? '0ms'
+                            : `${s.transitionDuration}ms`,
+                          // Only when asked for: an empty value would serialize as a bare
+                          // `transition-timing-function:;` into every SSR payload, and the
+                          // curve belongs to the stylesheet until `easing` says otherwise.
+                          ...(s.transitionTimingFunction
+                            ? { transitionTimingFunction: s.transitionTimingFunction }
+                            : {}),
                         }),
                   },
             },

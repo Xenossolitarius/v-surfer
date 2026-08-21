@@ -21,6 +21,7 @@ Behavioral (non-engine) props — `host`, `modules`, `config`, `onReady`, `tag`,
 | `rtl` | `boolean` | `false` | Right-to-left layout |
 | `spaceBetween` | `number` | `0` | Gap between slides (px) |
 | `speed` | `number` | `300` | Transition duration (ms) |
+| `easing` | `string` | `''` | CSS timing function for the curve to that duration. Empty leaves it to the stylesheet |
 | `initialSlide` | `number` | `0` | Index shown on init |
 | `autoHeight` | `boolean` | `false` | Size the wrapper to the active slide |
 | `roundLengths` | `boolean` | `false` | Round slide sizes/offsets to whole px |

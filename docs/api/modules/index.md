@@ -36,5 +36,6 @@ Options pass either as props on the component or via `<Surfer :config>` keyed by
 | [Autoplay](/api/modules/autoplay) | `<Autoplay>` | `autoplay` | — | Auto-advance |
 | [A11y](/api/modules/a11y) | `<A11y>` | `a11y` | `v-surfer/css/a11y` | ARIA roles & live region |
 | [Step-through](/api/modules/step-through) | `<StepThrough>` | `stepThrough` | — | Walk multi-slide jumps one at a time |
+| [Tween](/api/modules/tween) | `<Tween>` | `tween` | — | Drive moves in JS, on any curve |
 
 Transition effects are also modules — see [Effects](/api/effects).

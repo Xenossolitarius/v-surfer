@@ -71,6 +71,7 @@ export default defineConfig({
                 { text: 'Controller', link: '/api/modules/controller' },
                 { text: 'Autoplay', link: '/api/modules/autoplay' },
                 { text: 'Step-through', link: '/api/modules/step-through' },
+                { text: 'Tween', link: '/api/modules/tween' },
                 { text: 'A11y', link: '/api/modules/a11y' },
               ],
             },

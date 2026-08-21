@@ -1,7 +1,7 @@
 .v-surfer-fade {
   &.v-surfer-free-mode {
     .v-surfer-slide {
-      transition-timing-function: ease-out;
+      transition-timing-function: var(--v-surfer-slide-transition-timing-function, ease-out);
     }
   }
   .v-surfer-slide {

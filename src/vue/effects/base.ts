@@ -240,8 +240,15 @@ export function defineEffectModule<P extends object>(
             }
             if (crossed) duration = 0;
           }
+          // Frame-driven (the tween module): each frame's position IS the animation, so a
+          // CSS duration here would interpolate between frames and lag a step behind.
+          if (host.transitionOwner.value) duration = 0;
           const durationMs = `${duration}ms`;
+          // The engine's curve travels with its duration. '' hands it back to the
+          // stylesheet, so an unset `easing` leaves each effect's own CSS in charge.
+          const timing = ctx.state.transitionTimingFunction;
           el.style.transitionDuration = durationMs;
+          el.style.transitionTimingFunction = timing;
 
           if (descriptor.shadows) {
             const specs = descriptor.shadows(slide, ctx, params);
@@ -260,6 +267,7 @@ export function defineEffectModule<P extends object>(
               const shadowEl = ensureShadow(el, spec.className);
               shadowEl.style.opacity = String(spec.opacity);
               shadowEl.style.transitionDuration = durationMs;
+              shadowEl.style.transitionTimingFunction = timing;
             }
           } else {
             // No shadows descriptor — remove any leftover effect shadows
@@ -293,6 +301,7 @@ export function defineEffectModule<P extends object>(
           el.style.zIndex = '';
           el.style.transformOrigin = '';
           el.style.transitionDuration = '';
+          el.style.transitionTimingFunction = '';
           removeShadows(el, '[class*="v-surfer-slide-shadow"]');
         }
       });

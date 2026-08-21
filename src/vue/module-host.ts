@@ -78,13 +78,13 @@ export interface CoreHost {
   width: number;
   /** Container height in px (= frozen surfer.height). 0 before mount. */
   height: number;
-  goTo(index: number, opts?: { speed?: number }): void;
-  next(opts?: { speed?: number }): void;
-  prev(opts?: { speed?: number }): void;
+  goTo(index: number, opts?: { speed?: number; easing?: string }): void;
+  next(opts?: { speed?: number; easing?: string }): void;
+  prev(opts?: { speed?: number; easing?: string }): void;
   // --- Navigation methods (Spec 1) ---
-  slideToLoop(realIndex: number, opts?: { speed?: number }): void;
-  slideToClosest(opts?: { speed?: number }): void;
-  slideReset(opts?: { speed?: number }): void;
+  slideToLoop(realIndex: number, opts?: { speed?: number; easing?: string }): void;
+  slideToClosest(opts?: { speed?: number; easing?: string }): void;
+  slideReset(opts?: { speed?: number; easing?: string }): void;
   // --- Translate methods (Spec 1) ---
   /** Frozen getSwiperTranslate: the wrapper's LIVE rendered translate (canonical sign;
    *  mid-transition it is the interpolated position). cssMode/virtualTranslate/SSR fall
@@ -134,6 +134,13 @@ export interface CoreHost {
    * has to spill out of its box (a canted drum, a flipping cube) publishes it here.
    */
   effectOverflow: ShallowRef<EffectOverflow | null>;
+  /**
+   * Set while something other than CSS is driving the strip frame by frame (the tween
+   * module). The renderer then writes `transition-duration: 0` — the position it is given
+   * each frame IS the animation — and the virtualTranslate settle timer stands down,
+   * because whoever owns the frames closes the transition itself. Null = CSS drives.
+   */
+  transitionOwner: ShallowRef<string | null>;
   /** Subscribe to a bus event by name. Returns an unsubscribe fn. Typed fully on TypedModuleHost. */
   on(name: string, handler: (payload?: unknown) => void): () => void;
   /** The core layer's scoped emitter (used by Surfer to push DOM touch/resize events). */
@@ -218,6 +225,7 @@ export function useSurferHost<const M extends ModuleList = []>(
   const effectClasses = shallowRef<string[]>([]);
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
   const effectOverflow = shallowRef<EffectOverflow | null>(null);
+  const transitionOwner = shallowRef<string | null>(null);
   const enabled = shallowRef(true);
   const reducedMotion = shallowRef(false);
 
@@ -390,6 +398,7 @@ export function useSurferHost<const M extends ModuleList = []>(
       clickedIndex,
       clickedSlide,
       virtualTranslate,
+      transitionOwner,
       effectClasses,
       paramOverrides,
       effectOverflow,
@@ -429,6 +438,7 @@ export function useSurferHost<const M extends ModuleList = []>(
     modules,
     dispose: () => scope.stop(),
     virtualTranslate,
+    transitionOwner,
     effectClasses,
     paramOverrides,
     effectOverflow,

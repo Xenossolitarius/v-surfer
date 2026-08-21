@@ -19,6 +19,7 @@ const DEFAULTS: EngineParams = {
   loopAdditionalSlides: 0,
   spaceBetween: 0,
   speed: 300,
+  easing: '',
   initialSlide: 0,
   slidesPerGroup: 1,
   slidesPerGroupSkip: 0,

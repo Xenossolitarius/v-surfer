@@ -52,12 +52,12 @@ All of these are `ComputedRef`/`ShallowRef` — read `.value`.
 
 | Method | Signature | Description |
 | --- | --- | --- |
-| `goTo` | `(index, { speed? }?)` | Slide to a layout index |
-| `next` | `({ speed? }?)` | Advance one group |
-| `prev` | `({ speed? }?)` | Go back one group |
-| `slideToLoop` | `(realIndex, { speed? }?)` | Slide to a source-list index (loop-aware) |
-| `slideToClosest` | `({ speed? }?)` | Snap to the nearest slide |
-| `slideReset` | `({ speed? }?)` | Re-snap to the current active slide |
+| `goTo` | `(index, { speed?, easing? }?)` | Slide to a layout index |
+| `next` | `({ speed?, easing? }?)` | Advance one group |
+| `prev` | `({ speed?, easing? }?)` | Go back one group |
+| `slideToLoop` | `(realIndex, { speed?, easing? }?)` | Slide to a source-list index (loop-aware) |
+| `slideToClosest` | `({ speed?, easing? }?)` | Snap to the nearest slide |
+| `slideReset` | `({ speed?, easing? }?)` | Re-snap to the current active slide |
 
 ## Translate & progress methods
 
@@ -69,6 +69,10 @@ All of these are `ComputedRef`/`ShallowRef` — read `.value`.
 | `minTranslate` | `(): number` | Translate at the beginning |
 | `maxTranslate` | `(): number` | Translate at the end |
 | `setProgress` | `(progress, speed?)` | Jump to a progress value (`speed` ignored — free-scrub is instant) |
+
+`easing` is a CSS timing function for that one move — the curve to its `speed` — overriding
+the [`easing`](/api/parameters) param and the
+[timing-function vars](/guide/styling#the-transition-curve).
 
 ## Control methods
 

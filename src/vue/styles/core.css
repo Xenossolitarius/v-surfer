@@ -1,7 +1,12 @@
 :root {
   --v-surfer-theme-color: #007aff;
-  /*
+  /* The curve every engine-driven transition follows. The wrapper var covers a plain
+     strip (slide, coverflow); the slide var covers the effects that park the wrapper and
+     move the slides instead (fade, flip, cards, creative, drum, deck). Either accepts any
+     CSS timing function. The `easing` param writes the same thing inline, so it wins over
+     both — leave it unset to keep the curve in the stylesheet where these live.
   --v-surfer-wrapper-transition-timing-function: initial;
+  --v-surfer-slide-transition-timing-function: initial;
   */
 }
 .v-surfer {
@@ -43,6 +48,7 @@
   height: 100%;
   position: relative;
   transition-property: transform;
+  transition-timing-function: var(--v-surfer-slide-transition-timing-function, initial);
   display: block;
 }
 /* Auto Height */

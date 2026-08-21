@@ -17,6 +17,7 @@ export { default as Mousewheel, MousewheelModule } from './modules/mousewheel';
 export { default as Controller, ControllerModule } from './modules/controller';
 export { default as Autoplay, AutoplayModule } from './modules/autoplay';
 export { default as StepThrough, StepThroughModule } from './modules/step-through';
+export { default as Tween, TweenModule } from './modules/tween';
 export { default as A11y, A11yModule } from './modules/a11y';
 export { default as EffectFade, EffectFadeModule } from './effects/fade';
 export { default as EffectFlip, EffectFlipModule } from './effects/flip';

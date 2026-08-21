@@ -48,6 +48,9 @@ export function createEngine<T>(
 
   let translate = 0;
   let transitionDuration = 0;
+  // Travels with transitionDuration: the CSS timing function this transition asked for.
+  // '' = unspecified, so the renderer assigns it verbatim and the stylesheet decides.
+  let transitionEasing = '';
   let activeIndex = params.initialSlide;
   let previousIndex = 0;
   let touching = false;
@@ -176,6 +179,7 @@ export function createEngine<T>(
     return {
       translate: snapshotTranslate,
       transitionDuration,
+      transitionTimingFunction: transitionEasing,
       activeIndex,
       realIndex: loopOrder[activeIndex] ?? activeIndex,
       previousIndex,
@@ -390,7 +394,7 @@ export function createEngine<T>(
     }
   }
 
-  function applySlideTo(index: number, speed: number): void {
+  function applySlideTo(index: number, speed: number, easing?: string): void {
     pendingBounce = null;
     const prevActive = activeIndex;
     const target = resolveSlideTo(index, slideCtx());
@@ -408,6 +412,7 @@ export function createEngine<T>(
     translate = target.translate;
     activeIndex = target.slideIndex;
     transitionDuration = speed;
+    transitionEasing = easing ?? params.easing;
     if (isTransition) animating = true;
     if (params.cssMode) scrollSnapTargetPending = { translate: target.translate, speed };
     commit();
@@ -434,9 +439,10 @@ export function createEngine<T>(
     scrollSnapTargetPending = null;
   }
 
-  function applyFreeTranslate(nextTranslate: number, duration: number): void {
+  function applyFreeTranslate(nextTranslate: number, duration: number, easing?: string): void {
     translate = nextTranslate;
     transitionDuration = duration;
+    transitionEasing = easing ?? params.easing;
     previousIndex = activeIndex;
     activeIndex = activeIndexByTranslate(translate, slidesGrid, params);
     commit();
@@ -517,9 +523,9 @@ export function createEngine<T>(
   // The rotation core of slideToLoop. Separated so that the public slideToLoop
   // method can flush any pending wrap first (flushPending) before delegating here.
   // Has exactly one caller: the public slideToLoop method.
-  function slideToLoopInternal(realIndex: number, speed: number): void {
+  function slideToLoopInternal(realIndex: number, speed: number, easing?: string): void {
     if (!params.loop) {
-      applySlideTo(realIndex, speed);
+      applySlideTo(realIndex, speed, easing);
       return;
     }
     const spv = loopSlidesPerView();
@@ -551,8 +557,8 @@ export function createEngine<T>(
       }
     }
     const target = loopOrder.indexOf(realIndex);
-    if (fixed) scheduleFinal(() => applySlideTo(target, speed));
-    else applySlideTo(target, speed);
+    if (fixed) scheduleFinal(() => applySlideTo(target, speed, easing));
+    else applySlideTo(target, speed, easing);
   }
 
   return {
@@ -656,11 +662,12 @@ export function createEngine<T>(
       flushPending();
       if (!directionAllowed(index)) return;
       const speed = opts?.speed ?? params.speed;
+      const easing = opts?.easing;
       if (params.cssMode && !params.loop) {
         emitScrollTarget(index, speed);
         return;
       }
-      applySlideTo(index, speed);
+      applySlideTo(index, speed, easing);
     },
     slideNext(opts) {
       flushPending();
@@ -668,6 +675,7 @@ export function createEngine<T>(
       // in flight blocks further nav until it settles. Virtual is exempt (frozen `!isVirtual`).
       if (params.loop && !params.virtual && params.loopPreventsSliding && animating) return;
       const speed = opts?.speed ?? params.speed;
+      const easing = opts?.easing;
       // WARNING: rewind is intended mutually-exclusive with loop (spec-deferred combo).
       // With both set, this checks isEnd before applyLoopFix while the frozen oracle
       // checks after its loopFix — unsupported; expect unexpected behavior / oracle drift.
@@ -675,7 +683,7 @@ export function createEngine<T>(
         // rewind from the end jumps back to slide 0 — a "prev"-direction move.
         if (!directionAllowed(0)) return;
         if (params.cssMode) emitScrollTarget(0, speed);
-        else applySlideTo(0, speed);
+        else applySlideTo(0, speed, easing);
         return;
       }
       // A normal slideNext is unconditionally "next"; bail before any loopFix work.
@@ -695,8 +703,8 @@ export function createEngine<T>(
         emitScrollTarget(target, speed);
         return;
       }
-      if (fixed) scheduleFinal(() => applySlideTo(target, speed));
-      else applySlideTo(target, speed);
+      if (fixed) scheduleFinal(() => applySlideTo(target, speed, easing));
+      else applySlideTo(target, speed, easing);
     },
     slidePrev(opts) {
       flushPending();
@@ -704,12 +712,13 @@ export function createEngine<T>(
       // in flight blocks further nav until it settles. Virtual is exempt (frozen `!isVirtual`).
       if (params.loop && !params.virtual && params.loopPreventsSliding && animating) return;
       const speed = opts?.speed ?? params.speed;
+      const easing = opts?.easing;
       // WARNING: rewind+loop is unsupported (see slideNext) — may diverge from the oracle.
       if (params.rewind && computeProgress(translate, snapGrid).isBeginning) {
         // rewind from the beginning jumps to the last slide — a "next"-direction move.
         if (!directionAllowed(slides.length - 1)) return;
         if (params.cssMode) emitScrollTarget(slides.length - 1, speed);
-        else applySlideTo(slides.length - 1, speed);
+        else applySlideTo(slides.length - 1, speed, easing);
         return;
       }
       // A normal slidePrev is unconditionally "prev"; bail before any loopFix work.
@@ -732,12 +741,12 @@ export function createEngine<T>(
         emitScrollTarget(prevIndex, speed);
         return;
       }
-      if (fixed) scheduleFinal(() => applySlideTo(prevIndex, speed));
-      else applySlideTo(prevIndex, speed);
+      if (fixed) scheduleFinal(() => applySlideTo(prevIndex, speed, easing));
+      else applySlideTo(prevIndex, speed, easing);
     },
     slideToLoop(realIndex, opts) {
       flushPending();
-      slideToLoopInternal(realIndex, opts?.speed ?? params.speed);
+      slideToLoopInternal(realIndex, opts?.speed ?? params.speed, opts?.easing);
     },
     setProgress(progress) {
       flushPending();
@@ -750,7 +759,7 @@ export function createEngine<T>(
     setTranslate(nextTranslate, opts) {
       flushPending();
       pendingBounce = null;
-      applyFreeTranslate(nextTranslate, opts?.speed ?? 0);
+      applyFreeTranslate(nextTranslate, opts?.speed ?? 0, opts?.easing);
     },
     slideToClosest(opts) {
       flushPending();
@@ -763,7 +772,7 @@ export function createEngine<T>(
         slidesPerGroupSkip: params.slidesPerGroupSkip,
         threshold: opts?.threshold,
       });
-      applySlideTo(index, opts?.speed ?? params.speed);
+      applySlideTo(index, opts?.speed ?? params.speed, opts?.easing);
     },
     pointerStart(sample: PointerSample, opts?: { liveTranslate?: number }) {
       if (params.cssMode) return;
@@ -818,6 +827,7 @@ export function createEngine<T>(
       if (!r.hold) {
         translate = r.translate;
         transitionDuration = 0;
+        transitionEasing = '';
       }
       commit();
       return { moved: !r.hold, scrolling: false };
