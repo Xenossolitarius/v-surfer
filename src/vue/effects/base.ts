@@ -175,6 +175,44 @@ export function defineEffectModule<P extends object>(
         { angle: number; snapshot: unknown; crossed: boolean }
       >();
 
+      // Last inline value this effect wrote to each element, per property. A commit
+      // recomputes every slide's transform — that is the work — but the transition
+      // properties beside it hold the same string for a whole drag, and a repaint-free
+      // style write is still a style write: for a 60-slide coverflow one drag cost ~29k
+      // redundant ones. Keyed by element so it survives a loop rotation, and every write
+      // (the teardown clears included) goes through `put`, so the cache cannot go stale.
+      // Safe because these six properties have exactly one writer: this module.
+      const written = new WeakMap<HTMLElement, Record<string, string>>();
+      type OwnedProp =
+        | 'transform'
+        | 'opacity'
+        | 'zIndex'
+        | 'transformOrigin'
+        | 'transitionDuration'
+        | 'transitionTimingFunction';
+      const put = (el: HTMLElement, prop: OwnedProp, value: string): void => {
+        let last = written.get(el);
+        if (last === undefined) {
+          last = {};
+          written.set(el, last);
+        }
+        if (last[prop] === value) return;
+        last[prop] = value;
+        el.style[prop] = value;
+      };
+      // Same idea for the custom properties a descriptor asks for by name (the drum's
+      // barrel box), which go through setProperty rather than a typed field.
+      const putCustom = (el: HTMLElement, prop: string, value: string): void => {
+        let last = written.get(el);
+        if (last === undefined) {
+          last = {};
+          written.set(el, last);
+        }
+        if (last[prop] === value) return;
+        last[prop] = value;
+        el.style.setProperty(prop, value);
+      };
+
       // Publish effectClasses, virtualTranslate, paramOverrides — guarded to avoid
       // unnecessary shallowRef writes that would re-trigger watchers in a loop.
       const publishEffect = (): void => {
@@ -230,10 +268,11 @@ export function defineEffectModule<P extends object>(
           const style = descriptor.slideStyle(slide, ctx, params);
 
           // Imperative DOM writes — do NOT mutate any reactive state (no shallowRef writes)
-          if (style.transform !== undefined) el.style.transform = style.transform;
-          if (style.opacity !== undefined) el.style.opacity = String(style.opacity);
-          if (style.zIndex !== undefined) el.style.zIndex = String(style.zIndex);
-          if (style.transformOrigin !== undefined) el.style.transformOrigin = style.transformOrigin;
+          if (style.transform !== undefined) put(el, 'transform', style.transform);
+          if (style.opacity !== undefined) put(el, 'opacity', String(style.opacity));
+          if (style.zIndex !== undefined) put(el, 'zIndex', String(style.zIndex));
+          if (style.transformOrigin !== undefined)
+            put(el, 'transformOrigin', style.transformOrigin);
 
           // Propagate the engine's transition duration to the per-slide transform/opacity so a
           // programmatic move animates (frozen does this via setTransition). The engine reports 0
@@ -260,8 +299,8 @@ export function defineEffectModule<P extends object>(
           // The engine's curve travels with its duration. '' hands it back to the
           // stylesheet, so an unset `easing` leaves each effect's own CSS in charge.
           const timing = ctx.state.transitionTimingFunction;
-          el.style.transitionDuration = durationMs;
-          el.style.transitionTimingFunction = timing;
+          put(el, 'transitionDuration', durationMs);
+          put(el, 'transitionTimingFunction', timing);
 
           if (descriptor.shadows) {
             const specs = descriptor.shadows(slide, ctx, params);
@@ -278,17 +317,18 @@ export function defineEffectModule<P extends object>(
             // Ensure each spec shadow exists with correct opacity
             for (const spec of specs) {
               const shadowEl = ensureShadow(el, spec.className);
-              shadowEl.style.opacity = String(spec.opacity);
+              put(shadowEl, 'opacity', String(spec.opacity));
               if (spec.style) {
                 for (const [prop, value] of Object.entries(spec.style)) {
-                  shadowEl.style.setProperty(
+                  putCustom(
+                    shadowEl,
                     prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
                     value,
                   );
                 }
               }
-              shadowEl.style.transitionDuration = durationMs;
-              shadowEl.style.transitionTimingFunction = timing;
+              put(shadowEl, 'transitionDuration', durationMs);
+              put(shadowEl, 'transitionTimingFunction', timing);
             }
           } else {
             // No shadows descriptor — remove any leftover effect shadows
@@ -317,12 +357,12 @@ export function defineEffectModule<P extends object>(
         // else clears them when the effect component unmounts.
         for (const el of host.slideEls.value) {
           if (!el) continue;
-          el.style.transform = '';
-          el.style.opacity = '';
-          el.style.zIndex = '';
-          el.style.transformOrigin = '';
-          el.style.transitionDuration = '';
-          el.style.transitionTimingFunction = '';
+          put(el, 'transform', '');
+          put(el, 'opacity', '');
+          put(el, 'zIndex', '');
+          put(el, 'transformOrigin', '');
+          put(el, 'transitionDuration', '');
+          put(el, 'transitionTimingFunction', '');
           removeShadows(el, '[class*="v-surfer-slide-shadow"]');
         }
       });
