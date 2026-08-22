@@ -29,6 +29,7 @@ const KIT_STYLES = [
   'effect-cards',
   'effect-drum',
   'effect-deck',
+  'effect-cylinder',
 ];
 
 const banner = [

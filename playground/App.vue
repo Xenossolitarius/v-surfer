@@ -24,6 +24,7 @@ import KitEffectCube, { EffectCubeModule } from '../src/vue/effects/cube';
 import KitEffectCards, { EffectCardsModule } from '../src/vue/effects/cards';
 import KitEffectDrum, { EffectDrumModule } from '../src/vue/effects/drum';
 import KitEffectDeck, { EffectDeckModule } from '../src/vue/effects/deck';
+import KitEffectCylinder, { EffectCylinderModule } from '../src/vue/effects/cylinder';
 import KitStepThrough, { StepThroughModule } from '../src/vue/modules/step-through';
 import KitTween, { TweenModule } from '../src/vue/modules/tween';
 import { CORE_EVENT_NAMES } from '../src/vue';
@@ -49,7 +50,7 @@ const allModules = [
   EffectCoverflowModule, EffectCreativeModule, EffectCubeModule, EffectCardsModule,
   EffectDrumModule,
   EffectDeckModule,
-  StepThroughModule, TweenModule,
+  StepThroughModule, TweenModule, EffectCylinderModule,
 ];
 
 // ── The full control surface, one reactive object so every input is `v-model="p.x"`.
@@ -114,6 +115,11 @@ const p = reactive({
   drumOverflow: 'fit' as 'fit' | 'spill' | 'clip',
   drumBody: true as boolean,
   drumRotate: 0, // 0 = 'auto'
+  cylLight: 0,
+  cylShade: 0.75,
+  cylSpecular: 0.35,
+  cylHighlight: 30,
+  cylTilt: -13,
   drumHideBackFace: true,
   deckSpread: '12%',
   deckDepth: 150,
@@ -473,6 +479,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
                 <option value="cards">cards</option>
                 <option value="drum">drum</option>
                 <option value="deck">deck</option>
+                <option value="cylinder">cylinder</option>
               </select>
             </label>
             <label v-if="p.effect === 'drum'" class="num">drum rotate · 0 = auto (col A)
@@ -490,6 +497,21 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
               <input type="number" min="0" max="600" step="25" v-model.number="p.deckDepth" />
             </label>
             <label v-if="p.effect === 'deck'"><input type="checkbox" v-model="p.deckShuffle" /> deck shuffle (col A)</label>
+            <label v-if="p.effect === 'cylinder'" class="num">cylinder light°
+              <input type="number" min="-180" max="180" step="15" v-model.number="p.cylLight" />
+            </label>
+            <label v-if="p.effect === 'cylinder'" class="num">cylinder shade
+              <input type="number" min="0" max="1" step="0.05" v-model.number="p.cylShade" />
+            </label>
+            <label v-if="p.effect === 'cylinder'" class="num">cylinder specular
+              <input type="number" min="0" max="1" step="0.05" v-model.number="p.cylSpecular" />
+            </label>
+            <label v-if="p.effect === 'cylinder'" class="num">cylinder tilt°
+              <input type="number" min="-60" max="60" step="1" v-model.number="p.cylTilt" />
+            </label>
+            <label v-if="p.effect === 'cylinder'" class="num">cylinder highlight°
+              <input type="number" min="-90" max="90" step="5" v-model.number="p.cylHighlight" />
+            </label>
             <label v-if="p.effect === 'drum'" class="num">drum overflow
               <select v-model="p.drumOverflow">
                 <option value="fit">fit · shrink to stay inside</option>
@@ -634,11 +656,18 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
                 body: p.drumBody ? 'auto' : false,
                 rotate: p.drumRotate || 'auto',
               },
+              cylinder: {
+                light: p.cylLight,
+                shade: p.cylShade,
+                specular: p.cylSpecular,
+                highlight: p.cylHighlight,
+                tilt: p.cylTilt,
+              },
               deck: { spread: p.deckSpread, depth: p.deckDepth, shuffle: p.deckShuffle },
               stepThrough: { maxSteps: p.stepMaxSteps },
             }"
             :on-ready="onPropsReady"
-            :key="`a-drum-${p.drumTilt}-${p.drumRotate}-${p.drumOverflow}-${p.drumHideBackFace}-${p.drumBody}-${p.deckSpread}-${p.deckDepth}-${p.deckShuffle}`"
+            :key="`a-cyl-${p.cylLight}-${p.cylShade}-${p.cylSpecular}-${p.cylHighlight}-${p.cylTilt}-a-drum-${p.drumTilt}-${p.drumRotate}-${p.drumOverflow}-${p.drumHideBackFace}-${p.drumBody}-${p.deckSpread}-${p.deckDepth}-${p.deckShuffle}`"
             class="slider"
             :style="{ height: p.vertical ? '320px' : undefined }"
           >
@@ -671,6 +700,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCards v-if="p.effect === 'cards'" />
             <KitEffectDrum v-if="p.effect === 'drum'" />
             <KitEffectDeck v-if="p.effect === 'deck'" />
+            <KitEffectCylinder v-if="p.effect === 'cylinder'" />
             <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
             <KitTween v-if="p.tween" :ease="tweenEaseFn" />
           </Surfer>
@@ -734,6 +764,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             <KitEffectCards v-if="p.effect === 'cards'" />
             <KitEffectDrum v-if="p.effect === 'drum'" />
             <KitEffectDeck v-if="p.effect === 'deck'" />
+            <KitEffectCylinder v-if="p.effect === 'cylinder'" />
             <KitStepThrough v-if="p.stepThrough" :max-steps="p.stepMaxSteps" />
             <KitTween v-if="p.tween" :ease="tweenEaseFn" />
           </Surfer>
@@ -898,10 +929,11 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
   box-sizing: border-box;
 }
 .slide-box.small { height: 120px; font-size: 14px; }
-/* The drum sizes each face from slidesPerView, so its content fills the face instead of
-   the fixed height the flat demos use. Vertical only — horizontally the slider takes its
-   height FROM the slide box, so filling there would collapse it. */
-.v-surfer-vertical.v-surfer-drum .slide-box {
+/* The drum and the cylinder size each face from slidesPerView, so their content fills the
+   face instead of the fixed height the flat demos use. Vertical only — horizontally the
+   slider takes its height FROM the slide box, so filling there would collapse it. */
+.v-surfer-vertical.v-surfer-drum .slide-box,
+.v-surfer-vertical.v-surfer-cylinder .slide-box {
   height: 100%;
 }
 .nav-row { margin-top: 10px; display: flex; gap: 8px; }

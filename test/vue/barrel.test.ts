@@ -20,6 +20,7 @@ const COMPONENTS = [
   'EffectCards',
   'EffectDrum',
   'EffectDeck',
+  'EffectCylinder',
   'StepThrough',
   'Tween',
 ];
@@ -40,6 +41,7 @@ const MODULES: [string, string][] = [
   ['EffectCardsModule', 'cards'],
   ['EffectDrumModule', 'drum'],
   ['EffectDeckModule', 'deck'],
+  ['EffectCylinderModule', 'cylinder'],
   ['StepThroughModule', 'stepThrough'],
   ['TweenModule', 'tween'],
 ];

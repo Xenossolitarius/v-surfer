@@ -1,0 +1,48 @@
+/* The strip bent into a closed barrel. Only the front face takes pointer events; the rest
+   are surface. The container's overflow is written inline by Surfer, so nothing here can
+   reach it — a barrel wider than its window is clipped, which is what you want. */
+.v-surfer-cylinder {
+  .v-surfer-slide {
+    pointer-events: none;
+    /* opacity carries the backface cull, and the lighting overlays carry the shading —
+       both have to glide with the barrel rather than step once per commit. */
+    transition-property: transform, opacity;
+  }
+  .v-surfer-slide-active {
+    &,
+    & .v-surfer-slide-active {
+      pointer-events: auto;
+    }
+  }
+}
+/* Only when the barrel hides its far side. The effect zeroes those faces' opacity anyway;
+   this is what stops a face flashing its mirrored back as it swings through the quarter
+   turn while its opacity is still fading. With `hideBackFace: false` it must NOT apply —
+   the browser would cull the far side no matter what opacity the face has. */
+.v-surfer-cylinder-hide-back {
+  .v-surfer-slide,
+  .v-surfer-slide-shadow-cylinder-shade,
+  .v-surfer-slide-shadow-cylinder-spec {
+    backface-visibility: hidden;
+  }
+}
+/* Cylinder lighting start */
+.v-surfer-cylinder {
+  .v-surfer-slide-shadow-cylinder-shade,
+  .v-surfer-slide-shadow-cylinder-spec {
+    z-index: 10;
+    border-radius: inherit;
+    /* The effect writes the opacity every commit; the transition is what makes the ramp
+       continuous while the barrel turns. */
+    transition-property: opacity;
+  }
+  /* Diffuse falloff: the face darkens as it turns away from the light. */
+  .v-surfer-slide-shadow-cylinder-shade {
+    background: var(--v-surfer-cylinder-shade-color, #000);
+  }
+  /* The highlight where the surface faces the light. */
+  .v-surfer-slide-shadow-cylinder-spec {
+    background: var(--v-surfer-cylinder-specular-color, #fff);
+  }
+}
+/* Cylinder lighting end */

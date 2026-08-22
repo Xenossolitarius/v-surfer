@@ -33,6 +33,7 @@ Most effects assume one slide in view (`:slides-per-view="1"`).
 | `EffectCardsModule` | `<EffectCards>` | `v-surfer/css/effect-cards` |
 | `EffectDrumModule` | `<EffectDrum>` | `v-surfer/css/effect-drum` |
 | `EffectDeckModule` | `<EffectDeck>` | `v-surfer/css/effect-deck` |
+| `EffectCylinderModule` | `<EffectCylinder>` | `v-surfer/css/effect-cylinder` |
 
 ## Options
 

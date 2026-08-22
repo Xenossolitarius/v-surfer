@@ -27,6 +27,7 @@ import 'v-surfer/css/effect-fade'
 | Cards | `EffectCardsModule` / `<EffectCards>` | `cards` | `v-surfer/css/effect-cards` |
 | Drum | `EffectDrumModule` / `<EffectDrum>` | `drum` | `v-surfer/css/effect-drum` |
 | Deck | `EffectDeckModule` / `<EffectDeck>` | `deck` | `v-surfer/css/effect-deck` |
+| Cylinder | `EffectCylinderModule` / `<EffectCylinder>` | `cylinder` | `v-surfer/css/effect-cylinder` |
 
 ## Fade
 
@@ -329,3 +330,119 @@ Pair it with [`stepThrough`](./modules/step-through.md) to make a jump of severa
 shuffle through the ones in between instead of sliding straight there.
 
 No CSS custom properties.
+
+## Cylinder
+
+The strip bent into a closed barrel. Where the [drum](#drum) is a reel — a fixed angular
+step, the surplus faces hidden round the back — this is a surface: the radius comes from
+the strip's own length, so the slides wrap it exactly once.
+
+```vue
+<Surfer
+  :modules="[EffectCylinderModule]"
+  :slides-per-view="10"
+  :space-between="0"
+  loop
+>
+  <Item v-for="n in 24" :key="n">{{ n }}</Item>
+  <EffectCylinder />
+</Surfer>
+```
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `radius` | `number \| 'auto'` | `'auto'` | Barrel radius in px; `'auto'` is `stripLength / 2π`, so the slides close the circle |
+| `light` | `number` | `0` | Where the light sits, in degrees round the barrel. `0` is on the camera axis |
+| `shade` | `number` | `0.75` | How dark a face gets once it has turned away from the light. `0` disables it |
+| `specular` | `number` | `0.35` | Strength of the highlight where the surface faces the light. `0` for matte |
+| `gloss` | `number` | `30` | Tightness of that highlight — higher is smaller and sharper |
+| `highlight` | `number` | `30` | Degrees the highlight sits off the light itself |
+| `tilt` | `number` | `0` | Cants the whole barrel, in degrees: positive drops the near side and lifts the far one |
+| `hideBackFace` | `boolean` | `true` | Drop the faces on the far side of the barrel |
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `--v-surfer-cylinder-shade-color` | `#000` | The colour the diffuse ramp darkens toward |
+| `--v-surfer-cylinder-specular-color` | `#fff` | The highlight's colour |
+
+Each face's angle is its **pixel** distance along the strip, not a step count:
+
+```
+angle = 360 * (distance from the window's centre) / stripLength
+```
+
+which is what keeps `slidesPerView: 'auto'` — faces of different widths — and a drag
+continuous. The barrel turns by exactly as much as the finger moved rather than snapping
+through whole steps. It forces `centeredSlides` (the front of the barrel is the active
+slide) and sizes `loopAdditionalSlides` to keep the visible quarter turn either side
+populated.
+
+### Making it look round
+
+A DOM element is a flat plane and cannot bend, so a cylinder out of them is always a
+polygon. Two things decide whether it reads as curved:
+
+**Facet count.** One face is one facet, so roundness is the number of slides across the
+window — `slidesPerView: 3` is a pentagon however you configure it, while 10 or more reads
+as a barrel. The radius follows the strip, so a longer list makes a *bigger* barrel rather
+than a rounder one; it is the faces per turn that matter.
+
+**The light.** This is the half that does the work, and it is why the effect ships with a
+lighting model at all. Shading is computed from each face's angle in **world** space, so
+the ramp stays put while the barrel turns underneath it: adjacent faces then differ by one
+small step of a smooth curve rather than each carrying its own gradient, and the creases
+stop announcing themselves. `light` moves the bright side round the barrel; `shade` sets
+how dark the terminator gets.
+
+The highlight has its own direction, `highlight` degrees off the light. Sharing one would
+put the hotspot square on the front face, where it covers the whole of it and reads as fog
+rather than as a highlight on something curved — the reference this came from offsets it by
+30°, and so does the default. `specular: 0` gives a matte barrel, which is also the cheaper
+paint, and is the better choice when a face carries text: the hotspot is a white wash over
+whatever the slide contains.
+
+Use `spaceBetween: 0`. A gap opens a hole in the surface, and unlike the drum there is no
+barrel painted behind the faces to close it.
+
+### One photo round the barrel
+
+The effect only places and lights the faces; what they *contain* is yours. To wrap a single
+image the way a printed drum is, give every slide the same background sized to the whole
+strip and offset each one by its own index — the faces then read as one continuous picture
+rather than 24 separate pictures:
+
+```vue
+<Surfer :modules="[EffectCylinderModule]" :slides-per-view="24" loop>
+  <Item v-for="(n, i) in 24" :key="n">
+    <div
+      class="slice"
+      :style="{ '--i': i, backgroundImage: `url(${photo})` }"
+    />
+  </Item>
+  <EffectCylinder />
+</Surfer>
+```
+
+```css
+.slice {
+  width: 100%;
+  height: 100%;
+  /* the strip is 24 faces wide; each face shows its own slice of it */
+  background-size: 2400% 100%;
+  background-position: calc(var(--i) * 100% / 23) 0;
+  background-repeat: no-repeat;
+}
+```
+
+With that many faces the barrel is round, the seams disappear into the picture, and the
+lighting does the rest.
+
+`tilt` is what makes a cylinder read as one. Dead-on it is a curved band of faces; canted a
+little you look *along* the surface and the roundness becomes obvious — the reference this
+came from sits at `-13`. The lean pivots on the face in the window, so that face stays put
+while the rest of the barrel swings around it, and a canted barrel opens the container's
+`overflow` since it leans out of its box.
+
+Not there yet: no cap on the ends of the barrel. A disc laid flat with `rotateX(90deg)` is
+what finishes a tilted cylinder, and it needs a container-level element the effect factory
+has no hook for — the cube manages its own shadow element that way, outside the factory.

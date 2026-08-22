@@ -49,6 +49,7 @@ const MODULE_EXPORTS = [
   'EffectCardsModule',
   'EffectDrumModule',
   'EffectDeckModule',
+  'EffectCylinderModule',
   'StepThroughModule',
   'TweenModule',
 ];
@@ -71,6 +72,7 @@ const COMPONENT_EXPORTS = [
   'EffectCards',
   'EffectDrum',
   'EffectDeck',
+  'EffectCylinder',
   'StepThrough',
   'Tween',
 ];

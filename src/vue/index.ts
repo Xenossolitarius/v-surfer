@@ -27,6 +27,7 @@ export { default as EffectCube, EffectCubeModule } from './effects/cube';
 export { default as EffectCards, EffectCardsModule } from './effects/cards';
 export { default as EffectDrum, EffectDrumModule } from './effects/drum';
 export { default as EffectDeck, EffectDeckModule } from './effects/deck';
+export { default as EffectCylinder, EffectCylinderModule } from './effects/cylinder';
 export {
   useSurferHost,
   injectHost,

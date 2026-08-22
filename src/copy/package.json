@@ -63,6 +63,10 @@
       "types": "./styles/effect-deck.css.d.ts",
       "default": "./styles/effect-deck.css"
     },
+    "./css/effect-cylinder": {
+      "types": "./styles/effect-cylinder.css.d.ts",
+      "default": "./styles/effect-cylinder.css"
+    },
     "./css/free-mode": {
       "types": "./styles/free-mode.css.d.ts",
       "default": "./styles/free-mode.css"
