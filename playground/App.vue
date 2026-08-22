@@ -81,6 +81,7 @@ const p = reactive({
   normalizeSlideIndex: true,
   // Touch & resistance
   allowTouchMove: true,
+  preventHover: false,
   simulateTouch: true,
   allowSlideNext: true,
   allowSlidePrev: true,
@@ -424,6 +425,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
           <summary>Touch &amp; resistance</summary>
           <div class="fields">
             <label><input type="checkbox" v-model="p.allowTouchMove" /> allowTouchMove</label>
+            <label><input type="checkbox" v-model="p.preventHover" /> preventHover <span class="muted">(kills the box's :hover while it moves)</span></label>
             <label><input type="checkbox" v-model="p.simulateTouch" /> simulateTouch</label>
             <label><input type="checkbox" v-model="p.allowSlideNext" /> allowSlideNext</label>
             <label><input type="checkbox" v-model="p.allowSlidePrev" /> allowSlidePrev</label>
@@ -642,6 +644,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :one-way-movement="p.oneWayMovement"
             :resistance="p.resistance"
             :resistance-ratio="p.resistanceRatio"
+            :prevent-hover="p.preventHover"
             :centered="centeredGroup"
             :group="groupGroup"
             :free-mode="freeModeGroup"
@@ -723,6 +726,7 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :virtual="p.virtual"
             :virtual-auto-slides-per-view="p.virtualAutoSlidesPerView"
             :css-mode="p.cssMode"
+            :prevent-hover="p.preventHover"
             :auto-height="p.autoHeight"
             class="slider"
             :style="{ height: p.vertical ? '320px' : undefined }"
@@ -929,6 +933,13 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
   box-sizing: border-box;
 }
 .slide-box.small { height: 120px; font-size: 14px; }
+/* Something for preventHover to suppress: without it this fires on every box the strip
+   drags or autoplays past the cursor. */
+.slide-box:hover {
+  outline: 4px solid #111;
+  outline-offset: -4px;
+  filter: brightness(1.15);
+}
 /* The drum and the cylinder size each face from slidesPerView, so their content fills the
    face instead of the fixed height the flat demos use. Vertical only — horizontally the
    slider takes its height FROM the slide box, so filling there would collapse it. */

@@ -29,6 +29,7 @@ These are kit / DOM-glue props, not engine params.
 | `noSwipingSelector` | `string` | `''` | Selector for `noSwiping` |
 | `preventClicks` | `boolean \| object` | `true` | Swallow clicks fired during a drag |
 | `preventClicksPropagation` | `boolean` | `true` | Stop propagation of swallowed clicks |
+| `preventHover` | `boolean \| object` | `false` | While the strip is moving, make the slides ignore pointer input, so `:hover` styles and mouseenter handlers can't fire under the cursor. `true` covers both halves; the object form (`{ dragging, animating }`) takes one. See [Styling](/guide/styling#hover-while-the-strip-moves). |
 | `breakpoints` | `object` | `undefined` | Responsive param overrides |
 | `breakpointsBase` | `'window' \| 'container'` | `'window'` | What breakpoints measure against |
 | `height` / `width` | `number \| null` | `null` | Fixed dimensions (px) |

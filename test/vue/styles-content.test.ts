@@ -38,6 +38,17 @@ describe('core.css — re-homed + pruned', () => {
     }
   });
 
+  it('includes the preventHover pointer-events cull', () => {
+    const c = css();
+    const idx = c.indexOf('.v-surfer-no-hover');
+    expect(idx).toBeGreaterThan(-1);
+    // !important is load-bearing: the effect sheets hand the active face its pointer
+    // events back and match just as specifically, and they load after core
+    expect(c.slice(idx)).toContain('pointer-events: none !important');
+    // and it has to reach the slide's own content, not only the slide box
+    expect(c).toContain('.v-surfer-no-hover .v-surfer-slide *');
+  });
+
   it('includes the reduced-motion transition-suppression rule', () => {
     const c = css();
     expect(c).toContain('.v-surfer-reduced-motion');

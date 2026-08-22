@@ -31,6 +31,7 @@ Elements carry `v-surfer-`-prefixed classes you can target:
 - `.v-surfer` — the container (with `.v-surfer-horizontal` / `.v-surfer-vertical`, `.v-surfer-rtl`, etc.)
 - `.v-surfer-wrapper` — the flex track
 - `.v-surfer-slide` — each slide, plus state classes `.v-surfer-slide-active`, `-prev`, `-next`, `-visible`, `-fully-visible`
+- motion state on the container: `.v-surfer-dragging` (a gesture is actually moving the strip — a tap that never moved does not count) and `.v-surfer-animating` (a transition is in flight: autoplay, nav, `goTo`)
 - `.v-surfer-button-prev` / `.v-surfer-button-next`, `.v-surfer-pagination`, `.v-surfer-scrollbar`, …
 
 CSS custom properties use the `--v-surfer-` prefix. Each feature exposes its own — for example navigation and pagination:
@@ -45,6 +46,34 @@ CSS custom properties use the `--v-surfer-` prefix. Each feature exposes its own
 ```
 
 Override them on the container (or any ancestor) to theme a slider without touching the shipped stylesheets.
+
+## Hover while the strip moves
+
+A `:hover` rule on something inside a slide fires whenever that slide passes under a
+stationary cursor — mid-drag, and on every autoplay step. `preventHover` turns it off for
+exactly as long as the strip is moving:
+
+```vue
+<Surfer prevent-hover>            <!-- both halves -->
+<Surfer :prevent-hover="{ animating: false }" />   <!-- only while dragging -->
+```
+
+It works by making the slides ignore pointer input while
+[`.v-surfer-no-hover`](#class-names) is on the container, so it covers CSS `:hover`,
+`mouseenter` handlers and native tooltips alike, whatever the slide's content is. Hover
+comes back when the strip has actually **stopped** — a release hands over to the snap
+transition, and that is still motion.
+
+A press that never moved is left alone: hit-testing happens at pointer-down, so culling
+there would stop a button inside a slide from ever seeing its click. `cssMode` scrolls
+natively and has no drag or transition state, so nothing is suppressed there.
+
+To keep the hover but style it differently while moving, skip the prop and guard your own
+rule with the state classes instead:
+
+```css
+.v-surfer:not(.v-surfer-dragging) .card:hover { transform: scale(1.04); }
+```
 
 ## The transition curve
 

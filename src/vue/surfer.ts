@@ -50,6 +50,16 @@ export interface PreventClicksInput {
   enabled?: boolean;
   propagation?: boolean;
 }
+/**
+ * DOM-glue group sugar (not engine params) — the object form of `preventHover`. Each half
+ * is one of the two ways a strip moves under a stationary cursor; unset means on.
+ */
+export interface PreventHoverInput {
+  /** While a gesture is actually dragging the strip. */
+  dragging?: boolean;
+  /** While a transition is in flight — autoplay, nav, `goTo`. */
+  animating?: boolean;
+}
 
 // oxlint-disable-next-line typescript/no-explicit-any -- module list is heterogeneous; consumers get typing via useSurferHost when they build the host themselves.
 type AnyModuleList = readonly ModuleDef<string, any, any, any>[];
@@ -156,6 +166,13 @@ const Surfer = defineComponent({
       default: true,
     },
     preventClicksPropagation: { type: Boolean, default: true },
+    // Kill pointer input on the slides while the strip is moving, so an app's own
+    // `:hover` styles and mouseenter handlers cannot fire under a cursor the slides are
+    // sliding past. Opt-in: a hover that follows the finger is sometimes wanted.
+    preventHover: {
+      type: [Boolean, Object] as PropType<boolean | PreventHoverInput>,
+      default: false,
+    },
     breakpoints: {
       type: Object as PropType<EngineParamsInput['breakpoints']>,
       default: undefined,
@@ -238,6 +255,25 @@ const Surfer = defineComponent({
       },
       { immediate: true },
     );
+
+    // Motion state, as two container classes. `dragging` is a gesture that has actually
+    // moved the strip — NOT the whole pointerdown window: allowClick stays true for a press
+    // that never moved, and a tap must keep its slide hit-testable or a control inside it
+    // would never see the click (hit-testing happens at mousedown/up, before click fires).
+    // `animating` is any transition in flight: autoplay, nav, goTo. Emitted unconditionally
+    // as styling hooks — at rest both are false, so SSR output is unchanged.
+    const dragging = computed(() => state.value.touching && !state.value.allowClick);
+    const animatingNow = computed(() => state.value.animating);
+    // preventHover culls pointer input on the slides for the length of that motion (see
+    // core.css). Resolved here rather than in CSS so the two halves stay independent
+    // without a combinatorial pile of selectors.
+    const noHoverActive = computed(() => {
+      const p = props.preventHover;
+      if (!p) return false;
+      const wantDrag = p === true || p.dragging !== false;
+      const wantAnimating = p === true || p.animating !== false;
+      return (wantDrag && dragging.value) || (wantAnimating && animatingNow.value);
+    });
 
     // Forward only CORE events from the host bus to Vue emit (engine events + DOM touch/resize
     // both land on the bus). Module events are NOT forwarded here — component separation.
@@ -861,6 +897,9 @@ const Surfer = defineComponent({
           class: [
             ...surferContainerClassNames(state.value),
             ...(reducedMotionActive.value ? ['v-surfer-reduced-motion'] : []),
+            ...(dragging.value ? ['v-surfer-dragging'] : []),
+            ...(animatingNow.value ? ['v-surfer-animating'] : []),
+            ...(noHoverActive.value ? ['v-surfer-no-hover'] : []),
             ...effectClasses.value,
           ],
           style: {
