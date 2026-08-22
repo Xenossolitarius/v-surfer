@@ -12,6 +12,7 @@ const { module, component } = defineEffectModule<DrumParams>({
     opacity: 0.5,
     hideBackFace: true,
     slideShadows: true,
+    body: 'auto',
   },
   // The browser's own backface cull has to follow `hideBackFace`: a face turned away is
   // never painted, however much opacity it is given, so the stylesheet cannot cull
@@ -34,7 +35,9 @@ const { module, component } = defineEffectModule<DrumParams>({
     };
   },
   slideStyle: (slide, ctx, params) => drumSlideStyle(slide, ctx, params),
-  shadows: (slide, ctx, params) => (params.slideShadows ? drumShadows(slide, ctx, params) : []),
+  // Not gated on slideShadows: the same call also paints the barrel, which is not a
+  // shadow and has to survive `slideShadows: false`. drumShadows applies the gate itself.
+  shadows: (slide, ctx, params) => drumShadows(slide, ctx, params),
 });
 
 export const EffectDrumModule = module;

@@ -7,6 +7,7 @@ import {
   drumPitch,
   drumSlideStyle,
   drumShadows,
+  drumBodyOn,
 } from '../../../src/headless/effects/drum';
 
 /**
@@ -31,6 +32,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
   } as any,
   containerSize: 400,
   crossSize: 400,
+  gap: 0,
   perspective: 1200,
   ...over,
 });
@@ -45,6 +47,7 @@ const params = {
   opacity: 0.5,
   hideBackFace: true,
   slideShadows: true,
+  body: 'auto' as boolean | 'auto',
 };
 
 describe('drumRadius', () => {
@@ -482,5 +485,84 @@ describe('drumShadows', () => {
   it('saturates at the quarter turn', () => {
     const [before] = drumShadows(slide(3, 3), ctx(), params);
     expect(before.opacity).toBe(1);
+  });
+});
+
+/**
+ * The barrel's own surface. `spaceBetween` pulls the faces apart, and a cylinder made of
+ * slats has nothing between them: you see the page through the drum. The far side cannot
+ * fill the gaps either — a face at θ and its counterpart at 180−θ project to the same
+ * x (sin θ = sin(180−θ)) — so closing them means painting the barrel itself, one panel
+ * per face, each overhanging half the gap on either side so neighbours meet.
+ */
+const isBody = (s: { className: string }) => s.className.includes('drum-body');
+
+describe('drumBodyOn', () => {
+  it("paints the barrel only where there is a gap to close, on 'auto'", () => {
+    expect(drumBodyOn('auto', 40)).toBe(true);
+    expect(drumBodyOn('auto', 0)).toBe(false);
+  });
+
+  it('takes an explicit answer either way', () => {
+    expect(drumBodyOn(true, 0)).toBe(true);
+    expect(drumBodyOn(false, 40)).toBe(false);
+  });
+});
+
+describe('drum body panel', () => {
+  const gapped = (over: Record<string, unknown> = {}) => ctx({ gap: 40, ...over });
+
+  it('is absent when the faces already touch', () => {
+    expect(drumShadows(slide(2, 1), ctx(), params).filter(isBody)).toEqual([]);
+  });
+
+  it('overhangs half the gap at each end of the face, along the axis of travel', () => {
+    const [body] = drumShadows(slide(2, 1), gapped(), params).filter(isBody);
+    expect(body.opacity).toBe(1);
+    // vertical drum: the faces are stacked, so the panel grows in height
+    expect(body.style).toEqual({
+      left: '0px',
+      top: '-20px',
+      width: '100%',
+      height: 'calc(100% + 40px)',
+    });
+  });
+
+  it('grows the other way for a horizontal drum', () => {
+    const [body] = drumShadows(slide(2, 1), gapped({ axis: 'horizontal' as const }), params).filter(
+      isBody,
+    );
+    expect(body.style).toEqual({
+      left: '-20px',
+      top: '0px',
+      width: 'calc(100% + 40px)',
+      height: '100%',
+    });
+  });
+
+  it('stretches the face shadows over the gap too, so the barrel darkens continuously', () => {
+    const specs = drumShadows(slide(2, 1), gapped(), params);
+    const [body] = specs.filter(isBody);
+    for (const face of specs.filter((s) => !isBody(s))) {
+      expect(face.style).toEqual(body.style);
+    }
+  });
+
+  it('leaves the face shadows at the face when there is no barrel to cover', () => {
+    for (const face of drumShadows(slide(2, 1), ctx(), params)) {
+      expect(face.style).toBeUndefined();
+    }
+  });
+
+  it('is painted whether or not the face shadows are', () => {
+    const off = drumShadows(slide(2, 1), gapped(), { ...params, slideShadows: false });
+    expect(off.filter(isBody)).toHaveLength(1);
+    expect(off.filter((s) => !isBody(s))).toEqual([]);
+  });
+
+  it('can be turned off', () => {
+    expect(drumShadows(slide(2, 1), gapped(), { ...params, body: false }).filter(isBody)).toEqual(
+      [],
+    );
   });
 });

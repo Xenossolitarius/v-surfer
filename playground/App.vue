@@ -112,6 +112,8 @@ const p = reactive({
   effect: 'slide',
   drumTilt: 0,
   drumOverflow: 'fit' as 'fit' | 'spill' | 'clip',
+  drumBody: true as boolean,
+  drumRotate: 0, // 0 = 'auto'
   drumHideBackFace: true,
   deckSpread: '12%',
   deckDepth: 150,
@@ -473,10 +475,14 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
                 <option value="deck">deck</option>
               </select>
             </label>
+            <label v-if="p.effect === 'drum'" class="num">drum rotate · 0 = auto (col A)
+              <input type="number" min="0" max="90" step="2" v-model.number="p.drumRotate" />
+            </label>
             <label v-if="p.effect === 'drum'" class="num">drum tilt (col A)
               <input type="number" min="-80" max="80" step="5" v-model.number="p.drumTilt" />
             </label>
             <label v-if="p.effect === 'drum'"><input type="checkbox" v-model="p.drumHideBackFace" /> drum hideBackFace (col A)</label>
+            <label v-if="p.effect === 'drum'"><input type="checkbox" v-model="p.drumBody" /> drum body · needs spaceBetween (col A)</label>
             <label v-if="p.effect === 'deck'" class="num">deck spread (col A)
               <input type="text" size="6" v-model="p.deckSpread" />
             </label>
@@ -621,12 +627,18 @@ const sortedCounts = computed(() => Object.entries(counts).sort((a, b) => b[1] -
             :touch="touchGroup"
             :modules="allModules"
             :config="{
-              drum: { tilt: p.drumTilt, overflow: p.drumOverflow, hideBackFace: p.drumHideBackFace },
+              drum: {
+                tilt: p.drumTilt,
+                overflow: p.drumOverflow,
+                hideBackFace: p.drumHideBackFace,
+                body: p.drumBody ? 'auto' : false,
+                rotate: p.drumRotate || 'auto',
+              },
               deck: { spread: p.deckSpread, depth: p.deckDepth, shuffle: p.deckShuffle },
               stepThrough: { maxSteps: p.stepMaxSteps },
             }"
             :on-ready="onPropsReady"
-            :key="`a-drum-${p.drumTilt}-${p.drumOverflow}-${p.drumHideBackFace}-${p.deckSpread}-${p.deckDepth}-${p.deckShuffle}`"
+            :key="`a-drum-${p.drumTilt}-${p.drumRotate}-${p.drumOverflow}-${p.drumHideBackFace}-${p.drumBody}-${p.deckSpread}-${p.deckDepth}-${p.deckShuffle}`"
             class="slider"
             :style="{ height: p.vertical ? '320px' : undefined }"
           >

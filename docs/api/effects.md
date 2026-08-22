@@ -188,6 +188,7 @@ quarter turn, so a face only ever wraps to the other end of the reel out of sigh
 | `radius` | `number \| 'auto'` | `'auto'` | Cylinder radius (px); `'auto'` fits the faces edge-to-edge |
 | `opacity` | `number` | `0.5` | Opacity floor at the quarter turn; `1` disables the falloff |
 | `hideBackFace` | `boolean` | `true` | Hide the faces on the far side of the drum |
+| `body` | `boolean \| 'auto'` | `'auto'` | Paint the barrel behind the faces, so the gaps `spaceBetween` opens show the drum instead of the page; `'auto'` paints it only when there is a gap |
 | `slideShadows` | `boolean` | `true` | Darken each face's receding edge |
 
 ```vue
@@ -248,10 +249,17 @@ of view by a focused control.
 
 `hideBackFace` culls the far side of the cylinder, which is what makes the reel read as
 solid. Turn it off and you see the far faces through any gap `spaceBetween` opens — showing
-their backs, mirrored, as a real drum's inside would. Note that at the default 36° step a
-gap never lines up with a face opposite it: a sight line through a gap at angle `a` leaves
-the cylinder at `180 − a`, and since `180 / 36` is a whole number that is always another
-gap. So on a light page some gaps still show the page rather than the drum.
+their backs, mirrored, as a real drum's inside would.
+
+The far side can never fill those gaps, though. A sight line through a gap at angle `a`
+leaves the cylinder at `180 − a`, and `sin a = sin(180 − a)`, so whatever sits opposite
+projects to exactly the same place as the face beside the gap — at the default 36° step,
+opposite a gap is always another gap. That is what `body` is for: it paints the barrel
+itself, one panel per face, each overhanging half the gap at either end so neighbours meet
+in the middle of it. `'auto'` (the default) paints it exactly when `spaceBetween` has
+opened a gap, so a drum whose faces touch emits nothing extra. It closes the gaps *between*
+faces — a short list with no `loop` does not reach all the way round, and stays open where
+no face sits.
 
 The faces wrap over the slide count, which leaves a seam at the very back where the last
 face jumps to the other end. That jump is never animated — it would sweep the slide the
@@ -267,7 +275,9 @@ to 60° (`1.5 × 60 = 90`). What it deliberately does *not* do is spread the fac
 pushes its neighbours out of sight and leaves three faces showing instead of five. Pass a
 number for full control; a step too small for the list leaves a wedge you can see through.
 
-No CSS custom properties.
+| Property | Default | Description |
+| --- | --- | --- |
+| `--v-surfer-drum-body-color` | `#1c1c22` | The barrel's surface, behind the faces |
 
 ## Deck
 

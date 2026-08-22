@@ -13,6 +13,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
   state: { translate: 0, slides: [{}, {}, {}, {}] } as any,
   containerSize: 800,
   crossSize: 600,
+  gap: 0,
   ...over,
 });
 

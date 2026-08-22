@@ -51,6 +51,13 @@ export interface DrumParams {
   /** Hide the faces on the far side of the drum. */
   hideBackFace: boolean;
   slideShadows: boolean;
+  /**
+   * Paint the barrel itself behind the faces, so a drum with `spaceBetween` shows its own
+   * surface between the faces instead of the page. `'auto'` paints it exactly when there
+   * is a gap to close. It closes the gaps BETWEEN faces — a drum whose faces do not go all
+   * the way round (a short list, no loop) is still open where no face sits.
+   */
+  body: boolean | 'auto';
 }
 
 const DEG = Math.PI / 180;
@@ -246,6 +253,25 @@ export function drumSlideStyle(
   };
 }
 
+/** Whether the barrel gets painted: `'auto'` means "only if the faces have come apart". */
+export function drumBodyOn(body: boolean | 'auto', gap: number): boolean {
+  return body === 'auto' ? gap > 0 : body;
+}
+
+/**
+ * The box a barrel panel occupies: the face, grown by half the gap at each end along the
+ * axis of travel, so two neighbours meet exactly in the middle of the gap between them.
+ * Returned as a style object rather than a transform — a transform would rotate the
+ * overhang out of the barrel's surface.
+ */
+function drumBodyBox(gap: number, isHorizontal: boolean): Record<string, string> {
+  const half = `${gap / 2}px`;
+  const grown = `calc(100% + ${gap}px)`;
+  return isHorizontal
+    ? { left: `-${half}`, top: '0px', width: grown, height: '100%' }
+    : { left: '0px', top: `-${half}`, width: '100%', height: grown };
+}
+
 export function drumShadows(
   slide: ComputedSlide<unknown>,
   ctx: EffectCtx,
@@ -262,14 +288,29 @@ export function drumShadows(
   const beforeDir = isHorizontal ? 'left' : 'top';
   const afterDir = isHorizontal ? 'right' : 'bottom';
 
-  return [
-    {
-      className: `v-surfer-slide-shadow v-surfer-slide-shadow-${beforeDir} v-surfer-slide-shadow-drum`,
-      opacity: receding > 0 ? t : 0,
-    },
-    {
-      className: `v-surfer-slide-shadow v-surfer-slide-shadow-${afterDir} v-surfer-slide-shadow-drum`,
-      opacity: receding < 0 ? t : 0,
-    },
-  ];
+  // The barrel and the face shadows share one box: a darkening that stopped at the face
+  // would leave a bright strip down every gap, next to a face that may be nearly edge-on.
+  const body = drumBodyOn(params.body, ctx.gap);
+  const box = body ? drumBodyBox(ctx.gap, isHorizontal) : undefined;
+
+  const faces: ShadowSpec[] = params.slideShadows
+    ? [
+        {
+          className: `v-surfer-slide-shadow v-surfer-slide-shadow-${beforeDir} v-surfer-slide-shadow-drum`,
+          opacity: receding > 0 ? t : 0,
+          ...(box ? { style: box } : {}),
+        },
+        {
+          className: `v-surfer-slide-shadow v-surfer-slide-shadow-${afterDir} v-surfer-slide-shadow-drum`,
+          opacity: receding < 0 ? t : 0,
+          ...(box ? { style: box } : {}),
+        },
+      ]
+    : [];
+
+  // Appended, not prepended: the panel sits behind the face by z-index (effect-drum.css),
+  // never by DOM order.
+  return box
+    ? [...faces, { className: 'v-surfer-slide-shadow-drum-body', opacity: 1, style: box }]
+    : faces;
 }

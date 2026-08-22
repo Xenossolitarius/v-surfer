@@ -26,6 +26,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
   } as any,
   containerSize: 1080,
   crossSize: 300,
+  gap: 0,
   perspective: 1200,
   ...over,
 });

@@ -72,6 +72,7 @@ const KitEffectCube = defineComponent({
             ? containerEl.clientWidth
             : containerEl.clientHeight
           : 0,
+        gap: host.engine.params.spaceBetween,
         perspective: readPerspective(containerEl),
       };
     };

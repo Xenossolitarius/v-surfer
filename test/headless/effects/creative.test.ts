@@ -16,6 +16,7 @@ const ctx = (over: Record<string, unknown> = {}) => ({
   } as any,
   containerSize: 300,
   crossSize: 200,
+  gap: 0,
   ...over,
 });
 

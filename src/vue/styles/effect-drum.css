@@ -23,8 +23,21 @@
    and a drum with gaps between its faces would stay see-through. */
 .v-surfer-drum-hide-back {
   .v-surfer-slide,
-  .v-surfer-slide-shadow-drum {
+  .v-surfer-slide-shadow-drum,
+  .v-surfer-slide-shadow-drum-body {
     backface-visibility: hidden;
+  }
+}
+/* The barrel itself, one panel per face, sized by the effect to overhang the gaps either
+   side so neighbours meet. `z-index: -1` puts it behind the slide's own content but in
+   front of nothing else — it is the surface the faces are mounted on. */
+.v-surfer-drum {
+  .v-surfer-slide-shadow-drum-body {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--v-surfer-drum-body-color, #1c1c22);
+    border-radius: inherit;
   }
 }
 /* Drum slide shadows start */

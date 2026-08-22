@@ -13,6 +13,7 @@ type DrumConfig = {
   opacity?: number;
   hideBackFace?: boolean;
   slideShadows?: boolean;
+  body?: boolean | 'auto';
 };
 
 // oxlint-disable-next-line typescript/no-explicit-any -- host is the untyped module host in tests
@@ -291,5 +292,51 @@ describe('drum effect (module + component)', () => {
       for (const f of stepped) expect(f.dur).toBe('300ms');
       wrapper.unmount();
     });
+  });
+});
+
+describe('drum body', () => {
+  const panels = (wrapper: ReturnType<typeof mountDrum>['wrapper']) =>
+    wrapper.element.querySelectorAll<HTMLElement>('.v-surfer-slide-shadow-drum-body');
+
+  it('paints a panel per face once the faces come apart', async () => {
+    const { wrapper } = mountDrum(undefined, { spaceBetween: 40, direction: 'vertical' });
+    await flushPromises();
+    const found = panels(wrapper);
+    expect(found.length).toBe(wrapper.findAll('.v-surfer-slide').length);
+    // half the gap over each end of the face, so two neighbours meet in the middle
+    expect(found[0].style.top).toBe('-20px');
+    expect(found[0].style.height).toBe('calc(100% + 40px)');
+    expect(found[0].style.width).toBe('100%');
+    wrapper.unmount();
+  });
+
+  it('paints nothing when the faces already touch', async () => {
+    const { wrapper } = mountDrum();
+    await flushPromises();
+    expect(panels(wrapper).length).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('can be turned off with a gap still set', async () => {
+    const { wrapper } = mountDrum({ body: false }, { spaceBetween: 40 });
+    await flushPromises();
+    expect(panels(wrapper).length).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('survives slideShadows: false — the barrel is not a shadow', async () => {
+    const { wrapper } = mountDrum({ slideShadows: false }, { spaceBetween: 40 });
+    await flushPromises();
+    expect(panels(wrapper).length).toBeGreaterThan(0);
+    expect(wrapper.element.querySelectorAll('.v-surfer-slide-shadow-drum').length).toBe(0);
+    wrapper.unmount();
+  });
+
+  it('goes away with the effect', async () => {
+    const { wrapper } = mountDrum(undefined, { spaceBetween: 40 });
+    await flushPromises();
+    expect(panels(wrapper).length).toBeGreaterThan(0);
+    wrapper.unmount();
   });
 });

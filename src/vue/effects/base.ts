@@ -17,6 +17,12 @@ export interface EffectCtx {
   containerSize: number;
   crossSize: number;
   /**
+   * The engine's resolved `spaceBetween` in px. An effect that has to cover the ground
+   * between two slides needs it — the drum's barrel is only see-through because the faces
+   * stop touching.
+   */
+  gap: number;
+  /**
    * The container's CSS `perspective` in px, or Infinity when it has none. 3D effects that
    * have to fit their geometry inside the window need it: perspective magnifies whatever
    * leans toward the camera, so the projected extent is not the geometric one.
@@ -44,6 +50,12 @@ export interface SlideStyle {
 export interface ShadowSpec {
   className: string;
   opacity: number;
+  /**
+   * Inline style for the shadow element, for a spec whose box is not the slide's own —
+   * the drum's barrel panels overhang into the gaps either side. Applied verbatim; the
+   * same keys must be passed on every apply, since nothing clears a stale one.
+   */
+  style?: Record<string, string>;
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- descriptor params are generic; narrowed at usage site
@@ -136,6 +148,7 @@ export function defineEffectModule<P extends object>(
               ? containerEl.clientWidth
               : containerEl.clientHeight
             : 0,
+          gap: host.engine.params.spaceBetween,
           perspective: readPerspective(containerEl),
         };
       };
@@ -266,6 +279,14 @@ export function defineEffectModule<P extends object>(
             for (const spec of specs) {
               const shadowEl = ensureShadow(el, spec.className);
               shadowEl.style.opacity = String(spec.opacity);
+              if (spec.style) {
+                for (const [prop, value] of Object.entries(spec.style)) {
+                  shadowEl.style.setProperty(
+                    prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
+                    value,
+                  );
+                }
+              }
               shadowEl.style.transitionDuration = durationMs;
               shadowEl.style.transitionTimingFunction = timing;
             }

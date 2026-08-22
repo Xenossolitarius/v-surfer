@@ -8,6 +8,7 @@ const ctx = (over = {}) => ({
   state: { translate: -100 } as any,
   containerSize: 200,
   crossSize: 200,
+  gap: 0,
   ...over,
 });
 
