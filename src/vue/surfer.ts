@@ -386,6 +386,20 @@ const Surfer = defineComponent({
     // by the engine param forwarding.
     const cssModeActive = computed(() => state.value.layout.cssMode);
 
+    // Memo for the per-slide layout style objects. Vue's patchStyle writes every key of the
+    // style object it is handed and only skips the call when the object's IDENTITY is
+    // unchanged — so handing out the same object for the same values turns a drag's
+    // per-commit size churn (one write per key per slide per commit) into nothing at all.
+    //
+    // The hit path has to be cheaper than the object literal it replaces, or a server
+    // render (which never re-renders, so never collects the saving) pays for nothing: a
+    // key built per slide costs more than the allocation it avoids. So the per-render
+    // constants live in a generation string checked ONCE, and each slide's lookup is a
+    // string compare against the previous slide's size — which hits for every slide after
+    // the first, sizes being uniform under a numeric slidesPerView.
+    let styleGeneration = '';
+    let styleBySize = new Map<string, Record<string, string | number | undefined>>();
+
     const applyGrabCursor = (moving: boolean): void => {
       const el = wrapperEl.value;
       if (!el) return;
@@ -871,8 +885,37 @@ const Surfer = defineComponent({
       const sideKey = vertical ? 'top' : 'left';
       const offsetStyle =
         slideOffset !== 0 ? { position: 'relative' as const, [sideKey]: `${slideOffset}px` } : null;
-      const autoStyle =
-        props.slidesPerView === 'auto' ? { [dimKey]: 'auto', flexShrink: 0, ...offsetStyle } : null;
+      // Everything these objects depend on except the size itself. A direction flip, a
+      // virtual window moving, an offset appearing: the generation changes, every object is
+      // re-minted, and Vue — seeing a different object — patches it, clearing whatever key
+      // the old one carried that the new one does not (`width`, after a flip to vertical).
+      const generation = `${dimKey}|${sideKey}|${slideOffset}`;
+      if (generation !== styleGeneration) {
+        styleGeneration = generation;
+        styleBySize = new Map();
+      } else if (styleBySize.size > 8) {
+        // A resize sweep mints an object per intermediate size; only the last few are ever
+        // reused, so cap the map rather than letting it grow for the slider's lifetime.
+        styleBySize.clear();
+      }
+      let lastSize: string | undefined;
+      let lastStyle: Record<string, string | number | undefined> | undefined;
+      const layoutStyle = (
+        size: string | undefined,
+      ): Record<string, string | number | undefined> => {
+        if (lastStyle !== undefined && size === lastSize) return lastStyle;
+        const key = size ?? '';
+        let style = styleBySize.get(key);
+        if (style === undefined) {
+          style = { [dimKey]: size, flexShrink: 0, ...offsetStyle };
+          styleBySize.set(key, style);
+        }
+        lastSize = size;
+        lastStyle = style;
+        return style;
+      };
+      // For slidesPerView:'auto' every slide's style is identical, so they all share one.
+      const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
@@ -987,13 +1030,9 @@ const Surfer = defineComponent({
                     };
                 const slideStyle =
                   autoStyle ??
-                  ({
-                    [dimKey]: s.slidesSizesGrid[cs.index]
-                      ? `${s.slidesSizesGrid[cs.index]}px`
-                      : undefined,
-                    flexShrink: 0,
-                    ...offsetStyle,
-                  } as Record<string, string | number | undefined>);
+                  layoutStyle(
+                    s.slidesSizesGrid[cs.index] ? `${s.slidesSizesGrid[cs.index]}px` : undefined,
+                  );
 
                 // A slide with no <Item> render fn has no descendants to resolve a slide,
                 // so it stays a plain element — no ItemFlags allocation, no SlideRoot instance.
@@ -1008,10 +1047,12 @@ const Surfer = defineComponent({
                     ref: slideRef,
                     style: slideStyle,
                   };
-                  return h(
-                    item?.tag ?? 'div',
-                    item?.attrs ? mergeProps(item.attrs, slideProps) : slideProps,
-                  );
+                  if (!item?.attrs) return h(item?.tag ?? 'div', slideProps);
+                  // mergeProps normalizes `style` into a fresh object; when the consumer
+                  // brought none, put the memoized one back so its identity survives.
+                  const merged = mergeProps(item.attrs, slideProps);
+                  if (item.attrs.style === undefined) merged.style = slideStyle;
+                  return h(item.tag ?? 'div', merged);
                 }
                 // Content slides render through SlideRoot, whose single root div both
                 // carries these (fall-through) attrs AND provides the slide's flags for
@@ -1037,7 +1078,10 @@ const Surfer = defineComponent({
                   tag: item.tag,
                   class: slideClass,
                   'data-v-surfer-slide-index': slideDataIndex,
-                  style: slideStyle,
+                  // `layout`, not `style`: a declared prop reaches SlideRoot's root element
+                  // with the memoized object intact, where a fall-through style would be
+                  // rebuilt by mergeProps on every render (see SlideRoot.layout).
+                  layout: slideStyle,
                 };
                 // mergeProps returns untyped Data; the merge keeps every slideProps key
                 // (later wins), so the cast back to the declared shape is sound.

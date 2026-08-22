@@ -13,31 +13,7 @@ import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
 import KitEffectCoverflow, { EffectCoverflowModule } from '../../src/vue/effects/coverflow';
 import type { ModuleHost } from '../../src/vue/module-host';
-
-/** Counts inline-style writes by property, whatever the DOM implementation. */
-function installCounter(): { counts: Record<string, number>; restore: () => void } {
-  const counts: Record<string, number> = {};
-  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'style')!;
-  Object.defineProperty(HTMLElement.prototype, 'style', {
-    ...desc,
-    get(this: HTMLElement) {
-      const style = desc.get!.call(this) as CSSStyleDeclaration;
-      return new Proxy(style, {
-        set(target, key, value) {
-          const k = String(key);
-          counts[k] = (counts[k] ?? 0) + 1;
-          (target as unknown as Record<string, unknown>)[k] = value;
-          return true;
-        },
-        get(target, key) {
-          const value = (target as unknown as Record<string, unknown>)[String(key)];
-          return typeof value === 'function' ? value.bind(target) : value;
-        },
-      });
-    },
-  });
-  return { counts, restore: () => Object.defineProperty(HTMLElement.prototype, 'style', desc) };
-}
+import { installStyleCounter, type StyleCounter } from '../setup/style-writes';
 
 const COUNT = 8;
 
@@ -91,7 +67,7 @@ async function drag(w: VueWrapper, moves: number): Promise<void> {
   }
 }
 
-let counter: ReturnType<typeof installCounter> | undefined;
+let counter: StyleCounter | undefined;
 beforeEach(() => {
   counter = undefined;
 });
@@ -106,7 +82,7 @@ describe('effect style writes', () => {
     await flushPromises();
     const els = targets(wrapper);
 
-    counter = installCounter();
+    counter = installStyleCounter();
     const MOVES = 6;
     await drag(wrapper, MOVES);
 
@@ -129,7 +105,7 @@ describe('effect style writes', () => {
     document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }));
     await flushPromises();
 
-    counter = installCounter();
+    counter = installStyleCounter();
     host().engine.slideTo(4, { speed: 400 });
     await flushPromises();
     // 400ms is new, so every element takes the write

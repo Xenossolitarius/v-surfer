@@ -12,7 +12,7 @@ const OUT =
   '/private/tmp/claude-501/-Users-ipesic-Projects-v-surfer/8d076795-3792-42cc-bff4-3125a7e85f97/scratchpad/perf';
 mkdirSync(OUT, { recursive: true });
 
-const VERS = [
+const ALL_VERS = [
   '1.0.0',
   '1.1.0',
   '1.2.0',
@@ -25,6 +25,8 @@ const VERS = [
   '1.8.0',
   'HEAD',
 ];
+// `node test/perf/versions.bench.mjs 1.8.0 HEAD` narrows the run to those builds.
+const VERS = process.argv.slice(2).length ? process.argv.slice(2) : ALL_VERS;
 const pkg = (v) =>
   v === 'HEAD' ? path.resolve('dist') : path.resolve(`node_modules/.perf/${v}/package`);
 
@@ -35,7 +37,7 @@ import * as S from ${JSON.stringify(dist + '/vue.mjs')};
 const COUNT = 60;
 const tick = () => new Promise((r) => requestAnimationFrame(() => r()));
 
-function mount(params = {}, chrome = []) {
+function mount(params = {}, chrome = [], auto = false) {
   const el = document.createElement('div');
   el.style.cssText = 'width:600px;height:300px';
   document.body.appendChild(el);
@@ -48,7 +50,11 @@ function mount(params = {}, chrome = []) {
       ...params,
     }, { default: () => [
       ...Array.from({ length: COUNT }, (_, i) =>
-        h(S.Item, { data: i, key: i }, { default: () => h('div', { style: 'width:100%;height:100%;background:#ccd' }, String(i)) })),
+        h(S.Item, { data: i, key: i }, { default: () => h('div', {
+          style: auto
+            ? 'width:' + (100 + (i % 4) * 30) + 'px;height:100%;background:#ccd'
+            : 'width:100%;height:100%;background:#ccd',
+        }, String(i)) })),
       ...chrome,
     ] }),
   });
@@ -98,9 +104,9 @@ async function bench(fn, reps = 5, warmup = 2) {
   return out[Math.floor(out.length / 2)];
 }
 
-async function mountScenario() {
+async function mountScenario(params = {}, auto = false) {
   const t0 = performance.now();
-  const m = mount();
+  const m = mount(params, [], auto);
   await nextTick(); await tick(); await nextTick();
   void m.el.offsetWidth;
   const t = performance.now() - t0;
@@ -108,8 +114,8 @@ async function mountScenario() {
   return t;
 }
 
-async function dragScenario(params = {}, chrome = [], MOVES = 300) {
-  const m = mount(params, chrome);
+async function dragScenario(params = {}, chrome = [], MOVES = 300, auto = false) {
+  const m = mount(params, chrome, auto);
   await nextTick(); await tick(); await nextTick();
   const container = m.el.querySelector('.v-surfer');
   const t0 = performance.now();
@@ -141,8 +147,8 @@ async function navScenario() {
 }
 
 /** Style writes for a fixed 40-move drag — same input for every version. */
-async function writeScenario(params = {}, chrome = []) {
-  const m = mount(params, chrome);
+async function writeScenario(params = {}, chrome = [], auto = false) {
+  const m = mount(params, chrome, auto);
   await nextTick(); await tick(); await nextTick();
   const container = m.el.querySelector('.v-surfer');
   resetWrites();
@@ -164,7 +170,12 @@ window.__bench = async () => {
     ? await bench(() => dragScenario({ modules: [S.EffectCoverflowModule] }, [h(S.EffectCoverflow)], 200), 5, 2)
     : null;
   r.coverflowDrag = cf;
+  // slidesPerView:'auto': every slide is measured individually, and one style object is
+  // shared by all of them — a different render AND a different measure path.
+  r.autoMount = await bench(() => mountScenario({ slidesPerView: 'auto' }, true), 5, 2);
+  r.autoDrag = await bench(() => dragScenario({ slidesPerView: 'auto' }, [], 300, true), 5, 2);
   r.writesPlain = await writeScenario();
+  r.writesAuto = await writeScenario({ slidesPerView: 'auto' }, [], true);
   r.writesCoverflow = S.EffectCoverflowModule
     ? await writeScenario({ modules: [S.EffectCoverflowModule] }, [h(S.EffectCoverflow)])
     : null;
@@ -219,7 +230,7 @@ for (let pass = 0; pass < PASSES; pass++)
   }
 await browser.close();
 
-const keys = ['mount', 'drag', 'nav', 'coverflowDrag'];
+const keys = ['mount', 'drag', 'nav', 'coverflowDrag', 'autoMount', 'autoDrag'];
 const base = results['1.0.0'];
 const pad = (s, n) => String(s).padStart(n);
 console.log(`${'ver'.padEnd(6)}` + keys.map((k) => pad(k, 20)).join(''));
@@ -247,7 +258,7 @@ const cols = [
   'transitionTimingFunction',
   'TOTAL',
 ];
-for (const which of ['writesPlain', 'writesCoverflow']) {
+for (const which of ['writesPlain', 'writesAuto', 'writesCoverflow']) {
   console.log('  ' + which);
   console.log('    ' + 'ver'.padEnd(6) + cols.map((c) => pad(c.slice(0, 12), 14)).join(''));
   for (const v of VERS) {
