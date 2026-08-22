@@ -23,6 +23,7 @@ const COMPONENTS = [
   'EffectCylinder',
   'StepThrough',
   'Tween',
+  'Spin',
 ];
 const MODULES: [string, string][] = [
   ['NavigationModule', 'navigation'],
@@ -44,6 +45,7 @@ const MODULES: [string, string][] = [
   ['EffectCylinderModule', 'cylinder'],
   ['StepThroughModule', 'stepThrough'],
   ['TweenModule', 'tween'],
+  ['SpinModule', 'spin'],
 ];
 
 describe('vue barrel surface', () => {

@@ -52,6 +52,7 @@ const MODULE_EXPORTS = [
   'EffectCylinderModule',
   'StepThroughModule',
   'TweenModule',
+  'SpinModule',
 ];
 const COMPONENT_EXPORTS = [
   'Surfer',
@@ -75,6 +76,7 @@ const COMPONENT_EXPORTS = [
   'EffectCylinder',
   'StepThrough',
   'Tween',
+  'Spin',
 ];
 
 function resolveCss(options: VSurferModuleOptions): string[] {

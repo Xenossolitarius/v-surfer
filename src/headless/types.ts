@@ -281,6 +281,18 @@ export interface Engine<T> {
   slideNext(opts?: { speed?: number; easing?: string }): void;
   slidePrev(opts?: { speed?: number; easing?: string }): void;
   slideToLoop(realIndex: number, opts?: { speed?: number; easing?: string }): void;
+  /**
+   * Rotate the loop under the CURRENT free position, preserving what is on screen, and
+   * return the translate delta it rebased by — or `null` when no rotation is due (so a
+   * frame driver can simply ask every frame).
+   *
+   * `slideTo` resolves an index against the snap grid, so it clamps at the strip's end and
+   * one move can never span a revolution. This is the seam that makes unbounded travel
+   * possible — the same rotation a drag performs, which is why a finger can spin a looped
+   * strip forever. Built for a spin: the position between two snaps survives the wrap,
+   * where a `slideTo`-driven rotation would reposition onto the nearest snap.
+   */
+  loopWrap(direction: 'next' | 'prev'): { translateDelta: number } | null;
   /** Free-scrub to a logical progress fraction (0 = beginning, 1 = end); no snap, no transition. */
   setProgress(progress: number): void;
   /**

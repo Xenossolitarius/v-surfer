@@ -748,6 +748,39 @@ export function createEngine<T>(
       flushPending();
       slideToLoopInternal(realIndex, opts?.speed ?? params.speed, opts?.easing);
     },
+    loopWrap(direction) {
+      // The third way to rotate the loop, and the only one fit for a move that is mid-slide
+      // when it wraps: `applyLoopFix` repositions onto a snap (right for slideTo, a jolt
+      // for a spin), while the drag path rebases its own origin by `translateDelta` and
+      // keeps the fractional position. This is that second behaviour, made public — a
+      // frame-driven spin needs it to travel further than the one strip a translate spans.
+      // Declines (null) when no rotation is due, so a driver can just ask every frame.
+      // The loop guard is ours to make: computeLoopFix answers on counts alone (the drag
+      // path checks params.loop separately), and without it a non-loop strip would rotate.
+      if (!params.loop) return null;
+      flushPending();
+      const fix = computeLoopFix({
+        order: loopOrder,
+        activeIndex,
+        slidesGrid,
+        slidesPerView: loopSlidesPerView(),
+        params,
+        direction,
+      });
+      if (!fix) return null;
+      emitEvent('beforeLoopFix');
+      loopOrder = fix.order;
+      rebuildGrid(); // the grid follows the rotated order ('auto' has variable widths)
+      emitEvent('loopFix');
+      // The rotation moved a batch of slides across, so every remaining slide's offset
+      // shifted by exactly this much; move the translate with them and nothing on screen
+      // changes. Free, not snapped: the position between two snaps is preserved.
+      const delta = -fix.translateDelta;
+      suppressDiff = true;
+      applyFreeTranslate(translate + delta, 0);
+      suppressDiff = false;
+      return { translateDelta: delta };
+    },
     setProgress(progress) {
       flushPending();
       pendingBounce = null;
