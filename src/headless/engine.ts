@@ -878,12 +878,26 @@ export function createEngine<T>(
       if (gesture.isMoved) allowClick = false;
       if (r.order) {
         emitEvent('beforeLoopFix');
+        const activeReal = loopOrder[activeIndex];
+        const activeOffset = slidesGrid[activeIndex] ?? 0;
         loopOrder = r.order;
         // A drag wrap rotates the order, so the grid must follow it (as every other reorder
         // path does — slideToLoop, nav). Else for 'auto' the slide sizes/positions — and the
         // visibility flags derived from them — go stale. Only the geometry is rebuilt; the
         // drag translate (r.translate) is preserved below.
         rebuildGrid();
+        // The rotation is a coordinate-frame teleport: the active slide keeps its place on
+        // screen, at a new layout position. Re-point activeIndex at it (frozen's loopFix
+        // slideTo does the same), else it names whichever slide now sits at the old position,
+        // and commit that frame silently, as applyLoopFix does: listeners hear only the
+        // drag's real changes, not a realIndex jump mid-drag and nothing on release (#8015).
+        if (activeReal !== undefined) {
+          activeIndex = loopOrder.indexOf(activeReal);
+          translate -= (slidesGrid[activeIndex] ?? 0) - activeOffset;
+          suppressDiff = true;
+          commit();
+          suppressDiff = false;
+        }
         emitEvent('loopFix');
       }
       if (!r.hold) {
