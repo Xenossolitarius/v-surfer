@@ -146,6 +146,8 @@ const Surfer = defineComponent({
     grabCursor: { type: Boolean, default: false },
     /** How many slides past the visible ones the `isNear` slot flag reaches, on each side. */
     nearRange: { type: Number, default: 1 },
+    /** A tap on a slide other than the active one moves there (frozen `slideToClickedSlide`). */
+    slideToClickedSlide: { type: Boolean, default: false },
     // When true (default), snap transitions and stop autoplay while the OS
     // signals prefers-reduced-motion. Toggles the v-surfer-reduced-motion class
     // and a speed:0 engine param override. A behavior prop, not an engine param.
@@ -588,6 +590,20 @@ const Surfer = defineComponent({
         coreEmit('sliderMove', e);
       }
     };
+    // Port of frozen slideToClickedSlide. Under loop the tapped slide is addressed by its real
+    // index, so the loop can rotate as it needs to; a tap while a loop move is still in flight
+    // is ignored, as frozen does, since the layout it was aimed at is about to change.
+    const slideToClicked = (pos: number): void => {
+      const s = state.value;
+      const slide = s.slides[pos];
+      if (!slide || pos === s.activeIndex) return;
+      if (s.layout.loop) {
+        if (s.animating) return;
+        engine.slideToLoop(slide.realIndex);
+      } else {
+        engine.slideTo(pos);
+      }
+    };
     const onPointerUp = (e: PointerEvent): void => {
       if (e.pointerId !== activePointerId) return;
       activePointerId = null;
@@ -603,6 +619,8 @@ const Surfer = defineComponent({
         host.clickedSlide.value = clickedPos >= 0 ? clickedEl : null;
         host.clickedIndex.value =
           clickedPos >= 0 ? (state.value.slides[clickedPos]?.index ?? -1) : -1;
+        // Frozen order: updateClickedSlide moves to the tapped slide before tap/click emit.
+        if (props.slideToClickedSlide && clickedPos >= 0) slideToClicked(clickedPos);
         coreEmit('tap', e);
         coreEmit('click', e);
         if (e.timeStamp - lastTapTime < 300 && lastTapTarget === e.target) {
