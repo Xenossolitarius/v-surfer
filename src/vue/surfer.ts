@@ -331,12 +331,25 @@ const Surfer = defineComponent({
         ? { width: window.innerWidth, height: window.innerHeight }
         : { width: el.clientWidth, height: el.clientHeight };
 
+    // The container's size along the slide axis: its content box, which is the wrapper's
+    // room (frozen updateSize subtracts the padding too) and what the ResizeObserver
+    // watches. clientWidth/Height alone include the padding.
+    const axisSize = (el: HTMLElement): number => {
+      if (state.value.layout.direction === 'vertical') {
+        if (props.height != null) return props.height;
+        const { paddingTop, paddingBottom } = getComputedStyle(el);
+        return el.clientHeight - (parseFloat(paddingTop) || 0) - (parseFloat(paddingBottom) || 0);
+      }
+      if (props.width != null) return props.width;
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      return el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+    };
+
     const measure = (): void => {
       const el = containerEl.value;
       if (!el) return;
       const vertical = state.value.layout.direction === 'vertical';
-      const size =
-        (vertical ? (props.height ?? el.clientHeight) : (props.width ?? el.clientWidth)) ?? 0;
+      const size = axisSize(el);
       if (size <= 0) return;
       if (props.breakpoints) {
         engine.setBreakpointDimensions(breakpointDims(el));
