@@ -152,6 +152,45 @@ function vSurferCopyPlugin(): Plugin {
   };
 }
 
+// A relative specifier in an emitted d.ts: `from './x'`, `export * from '../x'`, `import('./x')`,
+// and the bare directory forms tsc writes for inferred types, `import('..')` / `import('.')`.
+const RELATIVE_SPECIFIER = /(\bfrom\s+|\bimport\s*\(\s*)(['"])(\.\.?(?:\/[^'"]*)?)\2/g;
+
+function listDts(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return listDts(path);
+    return e.name.endsWith('.d.ts') ? [path] : [];
+  });
+}
+
+// Under `moduleResolution: nodenext` an ESM package's relative imports resolve only with an
+// extension, and one that doesn't resolve types as `any`. Nuxt type-checks nuxt.config.ts that
+// way, so without this the `vSurfer` options went untyped. tsc keeps the source's extensionless
+// specifiers; point each at its `.js` twin (which TS maps back to the `.d.ts`). Runs last, over
+// every d.ts in dist, and fails the build on a specifier that resolves to no declaration file.
+function vSurferDtsExtensionsPlugin(): Plugin {
+  return {
+    name: 'v-surfer:dts-extensions',
+    closeBundle() {
+      for (const file of listDts(dist)) {
+        const code = readFileSync(file, 'utf8');
+        const next = code.replace(RELATIVE_SPECIFIER, (match, lead, quote, spec: string) => {
+          if (/\.(m?js|json)$/.test(spec)) return match;
+          const base = resolve(dirname(file), spec);
+          const directory = /(^|\/)\.\.?\/?$/.test(spec);
+          if (!directory && existsSync(`${base}.d.ts`)) return `${lead}${quote}${spec}.js${quote}`;
+          if (existsSync(join(base, 'index.d.ts'))) {
+            return `${lead}${quote}${spec.replace(/\/$/, '')}/index.js${quote}`;
+          }
+          throw new Error(`v-surfer:dts-extensions: '${spec}' in ${file} matches no .d.ts`);
+        });
+        if (next !== code) writeFileSync(file, next);
+      }
+    },
+  };
+}
+
 export default defineConfig({
   build: {
     target: 'es2025',
@@ -171,5 +210,11 @@ export default defineConfig({
       },
     },
   },
-  plugins: [bannerPlugin(), vSurferKitCssPlugin(), vSurferKitDtsPlugin(), vSurferCopyPlugin()],
+  plugins: [
+    bannerPlugin(),
+    vSurferKitCssPlugin(),
+    vSurferKitDtsPlugin(),
+    vSurferCopyPlugin(),
+    vSurferDtsExtensionsPlugin(),
+  ],
 });
