@@ -47,4 +47,12 @@ export {
 } from './module-host';
 export { CORE_EVENT_NAMES, type CoreEvents } from './core-events';
 export { useSurferSlide } from './slide-context';
+export {
+  useSurferRoute,
+  type SurferRoute,
+  type SurferRouteOptions,
+  type SurferRouter,
+  type SurferRouteLocation,
+  type SurferQueryValue,
+} from './use-surfer-route';
 export type { ItemFlags } from './get-items';
