@@ -10,17 +10,17 @@ import 'v-surfer/css';
 
 <template>
   <Surfer :slides-per-view="1">
-    <SurferSlide>Slide 1</Item>
-    <SurferSlide>Slide 2</Item>
+    <Item>Slide 1</Item>
+    <Item>Slide 2</Item>
   </Surfer>
 </template>
 ```
 
-Opt into features via `v-surfer/modules` and their styles via `v-surfer/css/<module>`.
+Opt into features by passing their `*Module` objects (exported from `v-surfer`) to `:modules`, and their styles via `v-surfer/css/<module>`.
 
 ## Development & Testing
 
-Tests run with Vitest 4 across three environments (each command builds first):
+Tests run with Vitest 5 across three environments (each command builds first):
 
 - `pnpm test:all` — everything (unit + ssr + browser)
 - `pnpm test:unit` — happy-dom: API/behavior/module/effect + playground/demo/casino DOM snapshots
