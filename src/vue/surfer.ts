@@ -345,6 +345,20 @@ const Surfer = defineComponent({
       return el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
     };
 
+    // cssMode: the wrapper's scroll position IS the slider's position. After a measure the
+    // engine has re-snapped the strip onto its slide in the new grid, but the browser left
+    // the scroll where the old layout had it (or moved it: re-snapped, clamped). Put it
+    // where the engine has the strip, once the slides carry their new sizes: a scroll
+    // written against the old widths would itself be snapped onto the wrong stop.
+    const seatScroll = (): void => {
+      const el = wrapperEl.value;
+      const s = engine.state;
+      if (!el || !s.layout.cssMode) return;
+      const side = s.layout.direction === 'vertical' ? 'scrollTop' : 'scrollLeft';
+      const pos = s.layout.rtl ? s.translate : -s.translate;
+      if (Math.abs(el[side] - pos) >= 1) el[side] = pos;
+    };
+
     const measure = (): void => {
       const el = containerEl.value;
       if (!el) return;
@@ -368,6 +382,7 @@ const Surfer = defineComponent({
       } else {
         engine.setGeometry({ containerSize: size });
       }
+      if (engine.state.layout.cssMode) void nextTick(seatScroll);
     };
 
     // measure() triggered by a resize source (RO / window) — bracket it with events.
@@ -733,6 +748,17 @@ const Surfer = defineComponent({
     const onWrapperScroll = (): void => {
       const el = wrapperEl.value;
       if (!el) return;
+      // A resize moves the scroll before the ResizeObserver reports it in WebKit: the
+      // browser re-snaps onto the slide at its new offset, or clamps a track that grew.
+      // Read against the old grid, that position names another slide. So when the
+      // container is no longer the size last measured, re-measure first, from the slide
+      // the strip was on; measure() then seats the scroll on it.
+      const container = containerEl.value;
+      const size = container ? axisSize(container) : 0;
+      if (size > 0 && engine.state.size > 0 && size !== engine.state.size) {
+        measure();
+        return;
+      }
       const vertical = state.value.layout.direction === 'vertical';
       engine.setTranslate(-(vertical ? el.scrollTop : el.scrollLeft));
     };
