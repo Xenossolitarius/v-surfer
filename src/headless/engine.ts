@@ -394,10 +394,28 @@ export function createEngine<T>(
     }
   }
 
+  // Before the first measurement (a surfer mounted in a hidden tab or modal) there is no
+  // grid: snapGrid is [0], so the translate reads as both edges at once and there is no
+  // previous snap to step back to. Navigation then runs on indexes alone, kept within the
+  // slide count, and the first measurement snaps the strip to wherever it got to.
+  function measured(): boolean {
+    return slidesGrid.length > 0;
+  }
+  function atBeginning(): boolean {
+    return measured() ? computeProgress(translate, snapGrid).isBeginning : activeIndex <= 0;
+  }
+  function atEnd(): boolean {
+    return measured()
+      ? computeProgress(translate, snapGrid).isEnd
+      : activeIndex >= slides.length - 1;
+  }
+
   function applySlideTo(index: number, speed: number, easing?: string): void {
     pendingBounce = null;
     const prevActive = activeIndex;
     const target = resolveSlideTo(index, slideCtx());
+    if (!measured())
+      target.slideIndex = Math.min(target.slideIndex, Math.max(slides.length - 1, 0));
     const moved = target.translate !== translate;
     const isTransition = speed > 0 && moved;
     const emitTransition = isTransition && !params.cssMode;
@@ -679,7 +697,7 @@ export function createEngine<T>(
       // WARNING: rewind is intended mutually-exclusive with loop (spec-deferred combo).
       // With both set, this checks isEnd before applyLoopFix while the frozen oracle
       // checks after its loopFix — unsupported; expect unexpected behavior / oracle drift.
-      if (params.rewind && computeProgress(translate, snapGrid).isEnd) {
+      if (params.rewind && atEnd()) {
         // rewind from the end jumps back to slide 0 — a "prev"-direction move.
         if (!directionAllowed(0)) return;
         if (params.cssMode) emitScrollTarget(0, speed);
@@ -714,7 +732,7 @@ export function createEngine<T>(
       const speed = opts?.speed ?? params.speed;
       const easing = opts?.easing;
       // WARNING: rewind+loop is unsupported (see slideNext) — may diverge from the oracle.
-      if (params.rewind && computeProgress(translate, snapGrid).isBeginning) {
+      if (params.rewind && atBeginning()) {
         // rewind from the beginning jumps to the last slide — a "next"-direction move.
         if (!directionAllowed(slides.length - 1)) return;
         if (params.cssMode) emitScrollTarget(slides.length - 1, speed);
@@ -725,7 +743,16 @@ export function createEngine<T>(
       if (!params.allowSlidePrev) return;
       const fixed = params.loop ? applyLoopFix('prev') : false;
       let prevIndex = resolveSlidePrev(translate, slideCtx());
-      if (
+      if (!measured()) {
+        // slideNext's index step, backwards: one at a time through the skipped lead.
+        const skip = params.slidesPerGroupSkip;
+        prevIndex = Math.max(
+          activeIndex <= skip
+            ? activeIndex - 1
+            : Math.max(activeIndex - params.slidesPerGroup, skip),
+          0,
+        );
+      } else if (
         params.slidesPerView === 'auto' &&
         params.slidesPerGroup === 1 &&
         params.slidesPerGroupAuto
