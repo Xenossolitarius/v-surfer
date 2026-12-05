@@ -17,11 +17,16 @@ jobs:
 
       - uses: pnpm/action-setup@v6
 
+      # No dependency cache in a release build: a poisoned cache would ship.
       - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
-          cache: pnpm
           registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 bundles npm 10.
+      # npm 11 needs Node >= 22.9; npm 12 would need >= 22.22.2.
+      - name: Upgrade npm
+        run: npm install -g npm@11 && npm --version
 
       - run: pnpm install --frozen-lockfile
 
@@ -45,8 +50,9 @@ jobs:
           cd dist
           npm version "$VERSION" --no-git-tag-version --allow-same-version
 
+      # Authenticated by npm trusted publishing: npm exchanges this job's OIDC token
+      # (id-token: write) for a one-off publish token. No npm secret is involved.
+      # Configured on npmjs.com for Xenossolitarius/v-surfer, workflow publish.yml,
+      # allowed action `npm publish`. Provenance is attached automatically.
       - name: Publish to npm
         run: cd dist && npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: true
