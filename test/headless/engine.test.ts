@@ -135,9 +135,10 @@ describe('createEngine', () => {
     expect(paged.state.activeIndex).toBe(3);
     paged.slideNext({ speed: 0 });
     expect(paged.state.activeIndex).toBe(6);
-    // Back near the clamped end: the core's forward/back asymmetry lands this on 2.
+    // Back by a screenful too: 3 lands slides 3–5 in view, the one before the active slide
+    // included. (The frozen core overshot to 2, which never shows slide 5 whole — #8235.)
     paged.slidePrev({ speed: 0 });
-    expect(paged.state.activeIndex).toBe(2);
+    expect(paged.state.activeIndex).toBe(3);
 
     // Flag off => one slide at a time.
     const single = make(false);

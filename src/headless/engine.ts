@@ -757,12 +757,14 @@ export function createEngine<T>(
         params.slidesPerGroup === 1 &&
         params.slidesPerGroupAuto
       ) {
-        // The oracle applies this only when a prev snap exists; here it runs
-        // unconditionally, which is equivalent under this gate: slidesPerGroup===1
-        // means a per-slide snap grid, so the only no-prev-snap case is
-        // activeIndex===0, where slidesPerViewDynamic('previous')===1 makes the
-        // adjustment 0 - 1 + 1 = 0 — the same result.
-        prevIndex = Math.max(prevIndex - slidesPerViewDynamic('previous', true, spvCtx()) + 1, 0);
+        // Page back so the slide right before the active one ends up fully in view.
+        // slidesPerViewDynamic('previous') counts the slides that fit ending at the active
+        // one, so step from activeIndex: stepping from the previous snap's index (as the
+        // frozen oracle did) overshoots by one and cuts that slide off. Always move back at
+        // least one, for slides wider than the view (Swiper #8235). Running it with no
+        // previous snap is harmless: that's activeIndex 0, which clamps to 0.
+        const prevSlidesInView = slidesPerViewDynamic('previous', true, spvCtx()) - 1;
+        prevIndex = Math.max(activeIndex - Math.max(prevSlidesInView, 1), 0);
       }
       if (params.cssMode && !params.loop) {
         emitScrollTarget(prevIndex, speed);
