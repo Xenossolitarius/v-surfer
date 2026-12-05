@@ -31,7 +31,7 @@ export interface ResolvedSetup {
 const CHROME = ['navigation', 'pagination', 'scrollbar', 'a11y', 'free-mode'];
 // The module objects paired with each component — auto-imported so consumers can write
 // `:modules="[NavigationModule]"` without an import. Nuxt tree-shakes unused auto-imports,
-// so registering all 14 is free. Independent of component registration.
+// so registering all of them is free. Independent of component registration.
 const MODULE_EXPORTS = [
   'NavigationModule',
   'PaginationModule',
@@ -39,6 +39,7 @@ const MODULE_EXPORTS = [
   'KeyboardModule',
   'MousewheelModule',
   'ControllerModule',
+  'ThumbsModule',
   'AutoplayModule',
   'A11yModule',
   'EffectFadeModule',
@@ -63,6 +64,7 @@ const COMPONENT_EXPORTS = [
   'Keyboard',
   'Mousewheel',
   'Controller',
+  'Thumbs',
   'Autoplay',
   'A11y',
   'EffectFade',

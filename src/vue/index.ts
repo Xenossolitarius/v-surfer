@@ -15,6 +15,7 @@ export { default as Scrollbar, ScrollbarModule } from './modules/scrollbar';
 export { default as Keyboard, KeyboardModule } from './modules/keyboard';
 export { default as Mousewheel, MousewheelModule } from './modules/mousewheel';
 export { default as Controller, ControllerModule } from './modules/controller';
+export { default as Thumbs, ThumbsModule, type ThumbsConfig } from './modules/thumbs';
 export { default as Autoplay, AutoplayModule } from './modules/autoplay';
 export { default as StepThrough, StepThroughModule } from './modules/step-through';
 export { default as Tween, TweenModule } from './modules/tween';
@@ -39,6 +40,7 @@ export {
   type ModuleHost,
   type TypedModuleHost,
   type ModuleDef,
+  type ModuleClasses,
   type ScopedEmit,
   type HostEvents,
   type ReactiveEngineParams,

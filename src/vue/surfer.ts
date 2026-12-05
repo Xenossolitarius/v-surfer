@@ -939,6 +939,11 @@ const Surfer = defineComponent({
       const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
       // The `isNear` span, worked out on the first slide that has a slot to hand it to.
       let near: NearWindow | undefined;
+      // Classes contributed through host.moduleClasses (Thumbs marks a thumbs surfer this way).
+      // Usually none: then this is one empty-object read per render and no per-slide work.
+      const contributed = Object.values(host.moduleClasses.value);
+      const slideExtras: ReadonlyMap<number, string>[] = [];
+      for (const c of contributed) if (c.slides) slideExtras.push(c.slides);
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
@@ -967,6 +972,7 @@ const Surfer = defineComponent({
             ...(animatingNow.value ? ['v-surfer-animating'] : []),
             ...(noHoverActive.value ? ['v-surfer-no-hover'] : []),
             ...effectClasses.value,
+            ...contributed.flatMap((c) => c.container ?? []),
           ],
           style: {
             // `clip`, not `hidden`: the wrapper's layout spans every slide, so a `hidden`
@@ -1036,6 +1042,10 @@ const Surfer = defineComponent({
                 const item = harvested.value[cs.realIndex];
                 // Shared per-slide attrs — identical whether the slide has content or not.
                 const slideClass = slideClassNames(cs);
+                for (const extra of slideExtras) {
+                  const cls = extra.get(cs.realIndex);
+                  if (cls) slideClass.push(cls);
+                }
                 // Loop mode: tag each slide with its real (original) index so consumers
                 // (navigation, a11y, external code) can identify slides by real position.
                 // Mirrors frozen's data-v-surfer-slide-index set in loopCreate (src/core/loop/loopCreate.ts:22)

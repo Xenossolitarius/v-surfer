@@ -30,7 +30,7 @@ pnpm add v-surfer
 
 - **`<Surfer>`** — the slider component, with ~50 reactive engine props.
 - **`<Item>`** — the slide authoring component, exposing per-slide state as scoped-slot props.
-- **Modules** — `Navigation`, `Pagination`, `Scrollbar`, `Keyboard`, `Mousewheel`, `Controller`, `Autoplay`, `A11y`, each with a matching `*Module` object.
+- **Modules** — `Navigation`, `Pagination`, `Scrollbar`, `Keyboard`, `Mousewheel`, `Controller`, `Thumbs`, `Autoplay`, `A11y`, each with a matching `*Module` object.
 - **Effects** — `EffectFade`, `EffectFlip`, `EffectCoverflow`, `EffectCreative`, `EffectCube`, `EffectCards`.
 - **Composables** — `useSurfer()`, `useSurferHost()`, `useSurferSlide()`, plus `defineSurferModule()` for custom modules.
 - **A Nuxt module** at `v-surfer/nuxt`.
