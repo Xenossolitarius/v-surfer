@@ -23,11 +23,6 @@ jobs:
           node-version-file: '.nvmrc'
           registry-url: 'https://registry.npmjs.org'
 
-      # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 bundles npm 10.
-      # npm 11 needs Node >= 22.9; npm 12 would need >= 22.22.2.
-      - name: Upgrade npm
-        run: npm install -g npm@11 && npm --version
-
       - run: pnpm install --frozen-lockfile
 
       - name: Lint & Typecheck
@@ -52,6 +47,7 @@ jobs:
 
       # Authenticated by npm trusted publishing: npm exchanges this job's OIDC token
       # (id-token: write) for a one-off publish token. No npm secret is involved.
+      # Needs npm >= 11.5.1: Node 24 (.nvmrc) bundles npm 11; Node 22's npm 10 can't.
       # Configured on npmjs.com for Xenossolitarius/v-surfer, workflow publish.yml,
       # allowed action `npm publish`. Provenance is attached automatically.
       - name: Publish to npm
