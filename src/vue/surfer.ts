@@ -26,6 +26,7 @@ import { renderTransform, type Direction } from '../headless/direction';
 import { readLiveTranslate } from './live-translate';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
 import { autoHeightTargetIndices } from '../headless/auto-height';
+import { nearWindow, isNearIndex, type NearWindow } from '../headless/near';
 import { CORE_EVENT_NAMES } from './core-events';
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 import { subscribeWindowResize } from './window-resize';
@@ -143,6 +144,8 @@ const Surfer = defineComponent({
     },
     onReady: { type: Function, default: undefined },
     grabCursor: { type: Boolean, default: false },
+    /** How many slides past the visible ones the `isNear` slot flag reaches, on each side. */
+    nearRange: { type: Number, default: 1 },
     // When true (default), snap transitions and stop autoplay while the OS
     // signals prefers-reduced-motion. Toggles the v-surfer-reduced-motion class
     // and a speed:0 engine param override. A behavior prop, not an engine param.
@@ -916,6 +919,8 @@ const Surfer = defineComponent({
       };
       // For slidesPerView:'auto' every slide's style is identical, so they all share one.
       const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
+      // The `isNear` span, worked out on the first slide that has a slot to hand it to.
+      let near: NearWindow | undefined;
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
@@ -1058,6 +1063,14 @@ const Surfer = defineComponent({
                 // carries these (fall-through) attrs AND provides the slide's flags for
                 // useSurferSlide(). The <Item> slot still receives `flags` positionally,
                 // so <Item v-slot> access is unchanged. Single root → no SSR fragment anchors.
+                near ??= nearWindow({
+                  slides: s.slides,
+                  activeIndex: s.activeIndex,
+                  slidesPerView: engine.params.slidesPerView,
+                  centeredSlides: engine.params.centeredSlides,
+                  loop: s.layout.loop,
+                  range: props.nearRange,
+                });
                 const flags: ItemFlags = {
                   index: cs.index,
                   realIndex: cs.realIndex,
@@ -1066,6 +1079,8 @@ const Surfer = defineComponent({
                   isNext: cs.isNext,
                   isVisible: cs.isVisible,
                   isFullyVisible: cs.isFullyVisible,
+                  isNear: isNearIndex(near, cs.index),
+                  progress: cs.progress,
                   data: item.data,
                 };
                 // Same merge rule as the plain path: <Item> attrs go UNDER the slide props, and

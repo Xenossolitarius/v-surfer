@@ -94,6 +94,8 @@ The default slot receives the slide's reactive flags:
 | `isPrev` / `isNext` | `boolean` | Adjacent to active. |
 | `isVisible` | `boolean` | Any part is in view. |
 | `isFullyVisible` | `boolean` | Entirely in view. |
+| `isNear` | `boolean` | Within `nearRange` slides of the visible ones (default 1). |
+| `progress` | `number` | Position relative to the active spot, in slides: `0` there, `1` one behind, `-1` one ahead. |
 | `data` | `unknown` | The `:data` prop value, passed through. |
 
 ```vue
@@ -103,3 +105,37 @@ The default slot receives the slide's reactive flags:
 ```
 
 For the same state via a composable in a deeper component, see [`useSurferSlide()`](./composables#usesurferslide).
+
+#### Lazy media with `isNear`
+
+`isNear` is true for the visible slides and the `nearRange` slides either side of them (`<Surfer :near-range>`, default 1), so a plain `v-if` loads media just before it scrolls into view. Before the container is measured, the slides `slidesPerView` would show count as visible, so server-rendered markup already includes the first images.
+
+```vue
+<Item v-for="p in photos" :key="p.id" v-slot="{ isNear }">
+  <img v-if="isNear" :src="p.src" :alt="p.alt" />
+</Item>
+```
+
+`isNear` turns false again when the slide moves away, which unmounts the media: right for video, which should stop. To keep an image once it has loaded, remember it:
+
+```vue
+<script setup>
+const loaded = reactive(new Set())
+</script>
+
+<Item v-for="p in photos" :key="p.id" v-slot="{ isNear }">
+  <img v-if="isNear || loaded.has(p.id)" :src="p.src" :alt="p.alt" @load="loaded.add(p.id)" />
+</Item>
+```
+
+#### Parallax with `progress`
+
+`progress` follows the strip frame by frame, `0` at the active spot, so it can drive any per-slide motion straight from the template:
+
+```vue
+<Item v-for="s in scenes" :key="s.id" v-slot="{ progress }">
+  <h2 :style="{ transform: `translateX(${progress * 120}px)`, opacity: 1 - Math.abs(progress) }">
+    {{ s.title }}
+  </h2>
+</Item>
+```

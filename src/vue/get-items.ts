@@ -9,6 +9,18 @@ export interface ItemFlags {
   isNext: boolean;
   isVisible: boolean;
   isFullyVisible: boolean;
+  /**
+   * Within `nearRange` slides of the visible ones (counting the visible ones). Before the
+   * container is measured (SSR, first paint) the slides `slidesPerView` would show stand in
+   * for the visible ones, so server markup can already render what is about to be seen.
+   */
+  isNear: boolean;
+  /**
+   * Where the slide sits relative to the active position, in slides: 0 in the active
+   * position, 1 one slide before it (already passed), -1 one slide after it. Continuous:
+   * it follows the strip frame by frame through a drag or a transition.
+   */
+  progress: number;
   /** The <Item :data> value, passed through to the slot (headless { slide } parity). */
   data: unknown;
 }
