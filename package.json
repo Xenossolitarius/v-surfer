@@ -13,7 +13,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "validate": "npm-run-all --parallel check-format lint typecheck",
     "test": "pnpm validate && pnpm build",
-    "changelog": "npx conventional-changelog -p angular -i CHANGELOG.md -u -s",
     "docs:dev": "pnpm --filter @v-surfer/docs dev",
     "docs:build": "pnpm --filter @v-surfer/docs build",
     "docs:preview": "pnpm --filter @v-surfer/docs preview",
@@ -33,33 +32,33 @@
   },
   "author": "Ivan Pešić",
   "license": "MIT",
-  "packageManager": "pnpm@11.5.3",
+  "packageManager": "pnpm@12.26.0",
   "bugs": {
     "url": "https://github.com/Xenossolitarius/v-surfer/issues"
   },
   "homepage": "https://github.com/Xenossolitarius/v-surfer",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
   },
   "devDependencies": {
-    "@nuxt/kit": "^4.4.8",
-    "@nuxt/schema": "^4.4.8",
-    "@vitejs/plugin-vue": "^6.0.7",
-    "@vitest/browser": "^4.1.9",
-    "@vitest/browser-playwright": "^4.1.9",
-    "@vitest/coverage-v8": "^4.1.9",
-    "@vue/test-utils": "^2.4.11",
-    "autoprefixer": "^10.5.2",
-    "conventional-changelog-cli": "^2.2.2",
-    "happy-dom": "^20.10.6",
+    "@nuxt/kit": "^4.7.1",
+    "@nuxt/schema": "^4.7.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/browser": "^5.1.2",
+    "@vitest/browser-playwright": "^5.1.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vue/test-utils": "^2.6.0",
+    "autoprefixer": "^10.7.1",
+    "happy-dom": "^21.0.4",
     "npm-run-all": "^4.1.5",
-    "oxfmt": "^0.54.0",
-    "oxlint": "^1.71.0",
-    "playwright": "^1.61.1",
-    "postcss": "^8.5.15",
-    "typescript": "^6.0.3",
-    "vite": "^8.1.0",
-    "vitest": "^4.1.9",
-    "vue": "^3.5.39"
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "playwright": "^1.65.2",
+    "postcss": "^8.5.34",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.47"
   }
 }

@@ -78,13 +78,11 @@ export function creativeSlideStyle(
     scale: 1,
     opacity: 1,
   };
-  let custom = false;
+  // Shadow visibility (frozen's `custom` flag) is recomputed in creativeShadows.
   if (progress < 0) {
     data = params.next;
-    custom = true;
   } else if (progress > 0) {
     data = params.prev;
-    custom = true;
   }
 
   // Build calc()-based translate strings
@@ -127,9 +125,6 @@ export function creativeSlideStyle(
   if (data.origin) {
     result.transformOrigin = data.origin;
   }
-
-  // custom is computed for parity with frozen; shadow visibility is recomputed independently in creativeShadows.
-  void custom;
 
   return result;
 }

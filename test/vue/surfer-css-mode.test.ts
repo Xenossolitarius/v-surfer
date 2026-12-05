@@ -49,7 +49,9 @@ describe('<Surfer> cssMode', () => {
     let assigned = -1;
     Object.defineProperty(wrapEl, 'scrollLeft', {
       get: () => assigned,
-      set: (v: number) => (assigned = v),
+      set: (v: number) => {
+        assigned = v;
+      },
       configurable: true,
     });
     host!.engine.slideTo(2, { speed: 0 });

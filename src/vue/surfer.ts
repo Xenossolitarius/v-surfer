@@ -765,7 +765,7 @@ const Surfer = defineComponent({
       () => props.breakpointsBase,
       () => {
         syncWindowResize();
-        nextTick(() => measure());
+        void nextTick(() => measure());
       },
     );
 
@@ -783,7 +783,7 @@ const Surfer = defineComponent({
       () => [props.height, props.width],
       () => {
         applyForcedSize();
-        nextTick(() => measure());
+        void nextTick(() => measure());
       },
       { flush: 'post' },
     );
@@ -793,7 +793,7 @@ const Surfer = defineComponent({
       // harvested.value (the slot is invoked in render); push it now so the engine
       // has slides before onReady fires at the end of this hook.
       pushSlides();
-      nextTick(() => measure());
+      void nextTick(() => measure());
       applyGrabCursor(false);
       applyForcedSize();
       applyAutoHeight();
