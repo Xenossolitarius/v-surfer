@@ -394,10 +394,28 @@ export function createEngine<T>(
     }
   }
 
+  // Before the first measurement (a surfer mounted in a hidden tab or modal) there is no
+  // grid: snapGrid is [0], so the translate reads as both edges at once and there is no
+  // previous snap to step back to. Navigation then runs on indexes alone, kept within the
+  // slide count, and the first measurement snaps the strip to wherever it got to.
+  function measured(): boolean {
+    return slidesGrid.length > 0;
+  }
+  function atBeginning(): boolean {
+    return measured() ? computeProgress(translate, snapGrid).isBeginning : activeIndex <= 0;
+  }
+  function atEnd(): boolean {
+    return measured()
+      ? computeProgress(translate, snapGrid).isEnd
+      : activeIndex >= slides.length - 1;
+  }
+
   function applySlideTo(index: number, speed: number, easing?: string): void {
     pendingBounce = null;
     const prevActive = activeIndex;
     const target = resolveSlideTo(index, slideCtx());
+    if (!measured())
+      target.slideIndex = Math.min(target.slideIndex, Math.max(slides.length - 1, 0));
     const moved = target.translate !== translate;
     const isTransition = speed > 0 && moved;
     const emitTransition = isTransition && !params.cssMode;
@@ -679,7 +697,7 @@ export function createEngine<T>(
       // WARNING: rewind is intended mutually-exclusive with loop (spec-deferred combo).
       // With both set, this checks isEnd before applyLoopFix while the frozen oracle
       // checks after its loopFix — unsupported; expect unexpected behavior / oracle drift.
-      if (params.rewind && computeProgress(translate, snapGrid).isEnd) {
+      if (params.rewind && atEnd()) {
         // rewind from the end jumps back to slide 0 — a "prev"-direction move.
         if (!directionAllowed(0)) return;
         if (params.cssMode) emitScrollTarget(0, speed);
@@ -714,7 +732,7 @@ export function createEngine<T>(
       const speed = opts?.speed ?? params.speed;
       const easing = opts?.easing;
       // WARNING: rewind+loop is unsupported (see slideNext) — may diverge from the oracle.
-      if (params.rewind && computeProgress(translate, snapGrid).isBeginning) {
+      if (params.rewind && atBeginning()) {
         // rewind from the beginning jumps to the last slide — a "next"-direction move.
         if (!directionAllowed(slides.length - 1)) return;
         if (params.cssMode) emitScrollTarget(slides.length - 1, speed);
@@ -725,17 +743,28 @@ export function createEngine<T>(
       if (!params.allowSlidePrev) return;
       const fixed = params.loop ? applyLoopFix('prev') : false;
       let prevIndex = resolveSlidePrev(translate, slideCtx());
-      if (
+      if (!measured()) {
+        // slideNext's index step, backwards: one at a time through the skipped lead.
+        const skip = params.slidesPerGroupSkip;
+        prevIndex = Math.max(
+          activeIndex <= skip
+            ? activeIndex - 1
+            : Math.max(activeIndex - params.slidesPerGroup, skip),
+          0,
+        );
+      } else if (
         params.slidesPerView === 'auto' &&
         params.slidesPerGroup === 1 &&
         params.slidesPerGroupAuto
       ) {
-        // The oracle applies this only when a prev snap exists; here it runs
-        // unconditionally, which is equivalent under this gate: slidesPerGroup===1
-        // means a per-slide snap grid, so the only no-prev-snap case is
-        // activeIndex===0, where slidesPerViewDynamic('previous')===1 makes the
-        // adjustment 0 - 1 + 1 = 0 — the same result.
-        prevIndex = Math.max(prevIndex - slidesPerViewDynamic('previous', true, spvCtx()) + 1, 0);
+        // Page back so the slide right before the active one ends up fully in view.
+        // slidesPerViewDynamic('previous') counts the slides that fit ending at the active
+        // one, so step from activeIndex: stepping from the previous snap's index (as the
+        // frozen oracle did) overshoots by one and cuts that slide off. Always move back at
+        // least one, for slides wider than the view (Swiper #8235). Running it with no
+        // previous snap is harmless: that's activeIndex 0, which clamps to 0.
+        const prevSlidesInView = slidesPerViewDynamic('previous', true, spvCtx()) - 1;
+        prevIndex = Math.max(activeIndex - Math.max(prevSlidesInView, 1), 0);
       }
       if (params.cssMode && !params.loop) {
         emitScrollTarget(prevIndex, speed);
@@ -849,12 +878,26 @@ export function createEngine<T>(
       if (gesture.isMoved) allowClick = false;
       if (r.order) {
         emitEvent('beforeLoopFix');
+        const activeReal = loopOrder[activeIndex];
+        const activeOffset = slidesGrid[activeIndex] ?? 0;
         loopOrder = r.order;
         // A drag wrap rotates the order, so the grid must follow it (as every other reorder
         // path does — slideToLoop, nav). Else for 'auto' the slide sizes/positions — and the
         // visibility flags derived from them — go stale. Only the geometry is rebuilt; the
         // drag translate (r.translate) is preserved below.
         rebuildGrid();
+        // The rotation is a coordinate-frame teleport: the active slide keeps its place on
+        // screen, at a new layout position. Re-point activeIndex at it (frozen's loopFix
+        // slideTo does the same), else it names whichever slide now sits at the old position,
+        // and commit that frame silently, as applyLoopFix does: listeners hear only the
+        // drag's real changes, not a realIndex jump mid-drag and nothing on release (#8015).
+        if (activeReal !== undefined) {
+          activeIndex = loopOrder.indexOf(activeReal);
+          translate -= (slidesGrid[activeIndex] ?? 0) - activeOffset;
+          suppressDiff = true;
+          commit();
+          suppressDiff = false;
+        }
         emitEvent('loopFix');
       }
       if (!r.hold) {

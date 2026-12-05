@@ -15,7 +15,7 @@ That's it — `@nuxt/kit` is an optional peer dependency the module needs at bui
 
 ## What it does
 
-- **Auto-imports the components** — `<Surfer>`, `<Item>`, and every module/effect component are globally available with no manual import. By default they keep their names; the `Surfer` component is also exposed under your configured prefix.
+- **Auto-imports the components** — every component is globally available with no manual import, under your configured prefix (default `Surfer`): the root is `<Surfer>`, the rest are `<Surfer{Name}>` — `<SurferItem>`, `<SurferNavigation>`, `<SurferEffectFade>`, …
 - **Auto-imports the module objects** — `NavigationModule`, `AutoplayModule`, `EffectFadeModule`, … are available without importing. Unused ones are tree-shaken by Nuxt.
 - **Injects the CSS** — the core stylesheet (and, by default, the feature sheets) are added to the build.
 
@@ -23,8 +23,8 @@ That's it — `@nuxt/kit` is an optional peer dependency the module needs at bui
 <template>
   <!-- No imports needed -->
   <Surfer :modules="[NavigationModule]" :slides-per-view="1">
-    <Item v-for="n in 5" :key="n">Slide {{ n }}</Item>
-    <Navigation />
+    <SurferItem v-for="n in 5" :key="n">Slide {{ n }}</SurferItem>
+    <SurferNavigation />
   </Surfer>
 </template>
 ```

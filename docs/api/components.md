@@ -22,6 +22,8 @@ These are kit / DOM-glue props, not engine params.
 | `wrapperTag` | `string` | `'div'` | Wrapper element tag |
 | `wrapperClass` | `string \| array \| object` | `undefined` | Extra class(es) merged onto the wrapper next to `v-surfer-wrapper` (a `class` on `<Surfer>` itself lands on the container) |
 | `grabCursor` | `boolean` | `false` | Show the grab cursor |
+| `slideToClickedSlide` | `boolean` | `false` | A tap on a slide other than the active one moves there. Under `loop` the tapped slide is reached by its real index |
+| `nearRange` | `number` | `1` | How many slides past the visible ones the [`isNear`](#scoped-slot-props-itemflags) slot flag reaches, on each side |
 | `reducedMotion` | `boolean` | `true` | When the OS signals `prefers-reduced-motion: reduce`, snap all slide/effect transitions instantly and stop autoplay. Set `false` to opt out. |
 | `focusableElements` | `string` | `'input, select, option, textarea, button, video, label'` | Selector a gesture must not hijack |
 | `noSwiping` | `boolean \| object` | `true` | Disable swiping on matching elements |
@@ -107,6 +109,8 @@ Every **other** attribute on `<Item>` — `class`, `style`, `id`, `data-*`, `ari
 | `isNext` | `boolean` | Slide immediately after active |
 | `isVisible` | `boolean` | Any part is in view |
 | `isFullyVisible` | `boolean` | Entirely in view |
+| `isNear` | `boolean` | Within `nearRange` slides of the visible ones. Before the container is measured (SSR, first paint) the slides `slidesPerView` would show count as visible. Under `loop` the range wraps around |
+| `progress` | `number` | Position relative to the active spot, in slides: `0` there, `1` one slide behind it, `-1` one slide ahead. Continuous through drags and transitions |
 | `data` | `unknown` | The `:data` prop value |
 
 ```vue

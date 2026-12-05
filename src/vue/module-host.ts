@@ -141,6 +141,13 @@ export interface CoreHost {
    * because whoever owns the frames closes the transition itself. Null = CSS drives.
    */
   transitionOwner: ShallowRef<string | null>;
+  /**
+   * Extra classes for this surfer's container and slides, keyed by contributor so that
+   * contributors never overwrite each other; <Surfer> renders the union. A module of
+   * ANOTHER surfer may write here: Thumbs marks the thumbs surfer this way. Replace the
+   * record (and the maps in it) rather than mutating them, or the render won't see it.
+   */
+  moduleClasses: ShallowRef<Readonly<Record<string, ModuleClasses>>>;
   /** Subscribe to a bus event by name. Returns an unsubscribe fn. Typed fully on TypedModuleHost. */
   on(name: string, handler: (payload?: unknown) => void): () => void;
   /** The core layer's scoped emitter (used by Surfer to push DOM touch/resize events). */
@@ -149,6 +156,12 @@ export interface CoreHost {
 
 /** Container overflow an effect may ask for. */
 export type EffectOverflow = 'clip' | 'hidden' | 'visible';
+
+/** Classes one contributor puts on a surfer: on its container, and on slides by real index. */
+export interface ModuleClasses {
+  container?: readonly string[];
+  slides?: ReadonlyMap<number, string>;
+}
 
 export interface ModuleDef<
   K extends string = string,
@@ -226,6 +239,7 @@ export function useSurferHost<const M extends ModuleList = []>(
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
   const effectOverflow = shallowRef<EffectOverflow | null>(null);
   const transitionOwner = shallowRef<string | null>(null);
+  const moduleClasses = shallowRef<Readonly<Record<string, ModuleClasses>>>({});
   const enabled = shallowRef(true);
   const reducedMotion = shallowRef(false);
 
@@ -399,6 +413,7 @@ export function useSurferHost<const M extends ModuleList = []>(
       clickedSlide,
       virtualTranslate,
       transitionOwner,
+      moduleClasses,
       effectClasses,
       paramOverrides,
       effectOverflow,
@@ -439,6 +454,7 @@ export function useSurferHost<const M extends ModuleList = []>(
     dispose: () => scope.stop(),
     virtualTranslate,
     transitionOwner,
+    moduleClasses,
     effectClasses,
     paramOverrides,
     effectOverflow,

@@ -49,6 +49,10 @@ describe('Surfer slidesPerGroupAuto parity (browser, real layout)', () => {
 
     expect(za(host.state.value.slidesGrid)).toEqual(g.expected('slidesGrid'));
 
+    // One deliberate divergence from the frozen recording. From the clamped end (slide 5
+    // active, slide 4 just peeking in) the frozen core paged back to 1, where slide 4 is out
+    // of view entirely; paging back lands on 2, which shows 2–4 whole (Swiper #8235).
+    const divergent: Record<number, number> = { 3: 2 };
     const steps: ('next' | 'prev')[] = ['next', 'next', 'next', 'prev', 'prev', 'next', 'prev'];
     for (let i = 0; i < steps.length; i += 1) {
       if (steps[i] === 'next') {
@@ -57,7 +61,8 @@ describe('Surfer slidesPerGroupAuto parity (browser, real layout)', () => {
         host.engine.slidePrev({ speed: 0 });
       }
       await settle();
-      expect(host.state.value.activeIndex).toBe(g.expected(`activeIndex-step-${i}`));
+      const frozen = g.expected<number>(`activeIndex-step-${i}`);
+      expect(host.state.value.activeIndex).toBe(divergent[i] ?? frozen);
     }
   });
 });

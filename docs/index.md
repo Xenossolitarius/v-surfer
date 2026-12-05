@@ -22,7 +22,7 @@ features:
   - title: Vue-native API
     details: A real <Surfer> component with reactive props, scoped-slot per-slide state, named slots, and v-model-free two-way control — not a wrapper around a vanilla instance.
   - title: Tree-shakeable modules
-    details: Navigation, Pagination, Scrollbar, Keyboard, Mousewheel, Controller, Autoplay, and A11y ship as opt-in modules. Import only what you use.
+    details: Navigation, Pagination, Scrollbar, Keyboard, Mousewheel, Controller, Thumbs, Autoplay, and A11y ship as opt-in modules. Import only what you use.
   - title: Six effects
     details: Fade, Flip, Coverflow, Creative, Cube, and Cards — each an opt-in module with its own stylesheet.
   - title: Composables

@@ -4,7 +4,13 @@
   "categories": {
     "correctness": "error"
   },
-  "rules": {},
+  "rules": {
+    // Type-aware (oxlint-tsgolint): the default string sort is what's wanted here.
+    "typescript/require-array-sort-compare": "off"
+  },
+  "options": {
+    "typeAware": true
+  },
   "env": {
     "builtin": true,
     "browser": true,

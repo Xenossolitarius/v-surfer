@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
-import { isSilencedWarning } from './test/setup/known-warnings';
+import { isSilencedWarning } from './test/setup/known-warnings.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

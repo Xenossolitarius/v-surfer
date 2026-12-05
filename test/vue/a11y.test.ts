@@ -169,14 +169,12 @@ describe('a11y module + <SurferA11y>', () => {
   });
 
   it('sets container role + aria-label from containerRole/containerMessage', async () => {
-    let host: ModuleHost | null = null;
     const wrapper = mount(Surfer, {
       attachTo: document.body,
       props: {
         slidesPerView: 1,
         spaceBetween: 0,
         modules: [A11yModule],
-        onReady: (h2: ModuleHost) => (host = h2),
       },
       slots: {
         default: () => [
@@ -195,18 +193,15 @@ describe('a11y module + <SurferA11y>', () => {
     expect(container.getAttribute('aria-label')).toBe('My carousel');
     expect(container.getAttribute('aria-roledescription')).toBe('carousel');
     wrapper.unmount();
-    void host;
   });
 
   it('wrapper aria-live is off when autoplay is on', async () => {
-    let host: ModuleHost | null = null;
     const wrapper = mount(Surfer, {
       attachTo: document.body,
       props: {
         slidesPerView: 1,
         spaceBetween: 0,
         modules: [A11yModule],
-        onReady: (h2: ModuleHost) => (host = h2),
       },
       slots: {
         default: () => [
@@ -218,7 +213,6 @@ describe('a11y module + <SurferA11y>', () => {
     await flushPromises();
     expect(wrapper.find('.v-surfer-wrapper').attributes('aria-live')).toBe('off');
     wrapper.unmount();
-    void host;
   });
 });
 
@@ -239,7 +233,6 @@ describe('a11y nav role + aria-label', () => {
   });
 
   it('nav buttons have role=button and aria-label under loop', async () => {
-    let host: ModuleHost | null = null;
     const wrapper = mount(Surfer, {
       attachTo: document.body,
       props: {
@@ -247,7 +240,6 @@ describe('a11y nav role + aria-label', () => {
         spaceBetween: 0,
         loop: true,
         modules: [A11yModule, NavigationModule],
-        onReady: (h2: ModuleHost) => (host = h2),
       },
       slots: {
         default: () => [
@@ -268,7 +260,6 @@ describe('a11y nav role + aria-label', () => {
     expect(next.getAttribute('aria-label')).toBe('Next slide');
 
     wrapper.unmount();
-    void host;
   });
 });
 
@@ -296,7 +287,6 @@ describe('a11y nav aria-disabled toggling', () => {
   });
 
   it('nav buttons never get aria-disabled under loop', async () => {
-    let host: ModuleHost | null = null;
     const wrapper = mount(Surfer, {
       attachTo: document.body,
       props: {
@@ -304,7 +294,6 @@ describe('a11y nav aria-disabled toggling', () => {
         spaceBetween: 0,
         loop: true,
         modules: [A11yModule, NavigationModule],
-        onReady: (h2: ModuleHost) => (host = h2),
       },
       slots: {
         default: () => [
@@ -323,7 +312,6 @@ describe('a11y nav aria-disabled toggling', () => {
     expect(next.getAttribute('aria-disabled')).toBeNull();
 
     wrapper.unmount();
-    void host;
   });
 });
 

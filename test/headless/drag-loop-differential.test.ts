@@ -106,6 +106,10 @@ describe('drag-loop differential — mid-drag reversal', () => {
     const y = 100;
 
     // --- Phase A: down + forward moves up to and including the apex (no release) ---
+    let loopFixes = 0;
+    const off = engine.onEvent((name) => {
+      if (name === 'loopFix') loopFixes += 1;
+    });
     engine.pointerStart({ x: xs[0], y, time: 0 });
     // arm the threshold (same-direction nudge) so the engine re-anchors before driving
     const armX = xs[0] + Math.sign(xs[1] - xs[0]) * 8;
@@ -113,9 +117,18 @@ describe('drag-loop differential — mid-drag reversal', () => {
     for (let i = 1; i <= apexIdx; i += 1) {
       engine.pointerMove({ x: xs[i], y, time: i });
     }
-    // Apex assertion: the forward drag crossed the seam, so realIndex must have wrapped away
-    // from the start (0 → 7 in LTR prev-direction drag on an 8-slide loop).
-    expect(engine.state.realIndex).not.toBe(startRealIndex);
+    off();
+    // Apex assertion: the forward drag crossed the seam — the loop rotated, and the slide at
+    // the viewport's left edge is now the last real slide, wrapped in before real 0 (LTR
+    // prev-direction drag on an 8-slide loop). realIndex still names the active slide, real
+    // 0, until release: a rotation re-points activeIndex at it rather than jumping it.
+    expect(loopFixes).toBeGreaterThan(0);
+    const apex = engine.state;
+    const atLeftEdge = apex.slides.find(
+      (s) => s.offset + apex.translate <= 1 && 1 < s.offset + apex.translate + s.size,
+    );
+    expect(atLeftEdge?.realIndex).toBe(7);
+    expect(apex.realIndex).toBe(startRealIndex);
 
     // --- Phase B: reversal moves, then release ---
     for (let i = apexIdx + 1; i < xs.length; i += 1) {

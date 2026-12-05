@@ -15,6 +15,7 @@ export { default as Scrollbar, ScrollbarModule } from './modules/scrollbar';
 export { default as Keyboard, KeyboardModule } from './modules/keyboard';
 export { default as Mousewheel, MousewheelModule } from './modules/mousewheel';
 export { default as Controller, ControllerModule } from './modules/controller';
+export { default as Thumbs, ThumbsModule, type ThumbsConfig } from './modules/thumbs';
 export { default as Autoplay, AutoplayModule } from './modules/autoplay';
 export { default as StepThrough, StepThroughModule } from './modules/step-through';
 export { default as Tween, TweenModule } from './modules/tween';
@@ -39,10 +40,19 @@ export {
   type ModuleHost,
   type TypedModuleHost,
   type ModuleDef,
+  type ModuleClasses,
   type ScopedEmit,
   type HostEvents,
   type ReactiveEngineParams,
 } from './module-host';
 export { CORE_EVENT_NAMES, type CoreEvents } from './core-events';
 export { useSurferSlide } from './slide-context';
+export {
+  useSurferRoute,
+  type SurferRoute,
+  type SurferRouteOptions,
+  type SurferRouter,
+  type SurferRouteLocation,
+  type SurferQueryValue,
+} from './use-surfer-route';
 export type { ItemFlags } from './get-items';

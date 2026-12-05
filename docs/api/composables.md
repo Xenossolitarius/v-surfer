@@ -53,6 +53,43 @@ const slide = useSurferSlide()
 // slide.value.isActive, slide.value.isVisible, slide.value.index
 ```
 
+## `useSurferRoute()`
+
+```ts
+function useSurferRoute(
+  host: MaybeRefOrGetter<ModuleHost | null | undefined>,
+  options?: SurferRouteOptions,
+): { initialSlide: number }
+```
+
+Keeps a surfer's active slide in the URL. Moving the surfer updates the URL; a URL change (Back/Forward, a link, an edited hash) moves the surfer. It goes through the app's vue-router when one is installed, Nuxt included, and through the History API otherwise. The URL is written only when the slide changes, so loading a page never rewrites it. `host` may arrive later, for example a ref that `onReady` fills.
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `param` | `string` | `'slide'` | Query parameter holding the slide (`'query'` mode) |
+| `mode` | `'query' \| 'hash'` | `'query'` | `?slide=3`, or the whole fragment as the slide: `#3` |
+| `history` | `'replace' \| 'push'` | `'replace'` | `'push'` adds a history entry per slide, so Back steps back through them |
+| `keys` | `MaybeRefOrGetter<string[]>` | 1-based numbers | What each real slide is called in the URL, in order. Any characters, non-ASCII included |
+| `router` | `SurferRouter \| null` | the app's `$router` | The router to go through; `null` forces the History API |
+
+`initialSlide` is the slide the URL named when the composable ran (`0` when none). Through a router it is read on the server too, so passing it to `<Surfer :initial-slide>` makes a server render start on that slide. Without a router it is always `0` and the URL's slide is applied right after mount, because the server can't see the URL and any other start would not match its markup.
+
+```vue
+<script setup>
+import { shallowRef } from 'vue'
+import { useSurferRoute } from 'v-surfer'
+
+const host = shallowRef()
+const { initialSlide } = useSurferRoute(host, { keys: ['intro', 'pricing', 'faq'] })
+</script>
+
+<template>
+  <Surfer :initial-slide="initialSlide" :on-ready="(h) => (host = h)">…</Surfer>
+</template>
+```
+
+Under `loop` the surfer is moved by real index. A value that names no slide is ignored; a URL without the parameter means the first slide.
+
 ## `defineSurferModule()`
 
 ```ts

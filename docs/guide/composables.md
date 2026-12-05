@@ -80,3 +80,15 @@ const slide = useSurferSlide()
 ```
 
 Returns a `ComputedRef<ItemFlags>` — read `slide.value.*`. Throws if called outside an `<Item>` slot. The same flags are also available directly as `<Item>` scoped-slot props (see [Components](./components#item)).
+
+## `useSurferRoute()`
+
+Keeps the active slide in the URL (`?slide=3`, or `#pricing` with named slides) and follows Back/Forward, through vue-router when the app has one (Nuxt included) and the History API otherwise:
+
+```ts
+const host = shallowRef()
+const { initialSlide } = useSurferRoute(host)
+// <Surfer :initial-slide="initialSlide" :on-ready="(h) => (host = h)">
+```
+
+See the [API reference](/api/composables#usesurferroute) for the options.

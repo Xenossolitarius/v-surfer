@@ -69,6 +69,7 @@ export default defineConfig({
                 { text: 'Keyboard', link: '/api/modules/keyboard' },
                 { text: 'Mousewheel', link: '/api/modules/mousewheel' },
                 { text: 'Controller', link: '/api/modules/controller' },
+                { text: 'Thumbs', link: '/api/modules/thumbs' },
                 { text: 'Autoplay', link: '/api/modules/autoplay' },
                 { text: 'Step-through', link: '/api/modules/step-through' },
                 { text: 'Tween', link: '/api/modules/tween' },

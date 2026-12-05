@@ -33,6 +33,7 @@ Options pass either as props on the component or via `<Surfer :config>` keyed by
 | [Keyboard](/api/modules/keyboard) | `<Keyboard>` | `keyboard` | — | Arrow-key control |
 | [Mousewheel](/api/modules/mousewheel) | `<Mousewheel>` | `mousewheel` | — | Wheel control |
 | [Controller](/api/modules/controller) | `<Controller>` | `controller` | — | Link sliders together |
+| [Thumbs](/api/modules/thumbs) | `<Thumbs>` | `thumbs` | — | Use another slider as this one's thumbnail strip |
 | [Autoplay](/api/modules/autoplay) | `<Autoplay>` | `autoplay` | — | Auto-advance |
 | [A11y](/api/modules/a11y) | `<A11y>` | `a11y` | `v-surfer/css/a11y` | ARIA roles & live region |
 | [Step-through](/api/modules/step-through) | `<StepThrough>` | `stepThrough` | — | Walk multi-slide jumps one at a time |

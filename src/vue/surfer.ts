@@ -26,6 +26,7 @@ import { renderTransform, type Direction } from '../headless/direction';
 import { readLiveTranslate } from './live-translate';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
 import { autoHeightTargetIndices } from '../headless/auto-height';
+import { nearWindow, isNearIndex, type NearWindow } from '../headless/near';
 import { CORE_EVENT_NAMES } from './core-events';
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 import { subscribeWindowResize } from './window-resize';
@@ -143,6 +144,10 @@ const Surfer = defineComponent({
     },
     onReady: { type: Function, default: undefined },
     grabCursor: { type: Boolean, default: false },
+    /** How many slides past the visible ones the `isNear` slot flag reaches, on each side. */
+    nearRange: { type: Number, default: 1 },
+    /** A tap on a slide other than the active one moves there (frozen `slideToClickedSlide`). */
+    slideToClickedSlide: { type: Boolean, default: false },
     // When true (default), snap transitions and stop autoplay while the OS
     // signals prefers-reduced-motion. Toggles the v-surfer-reduced-motion class
     // and a speed:0 engine param override. A behavior prop, not an engine param.
@@ -326,12 +331,51 @@ const Surfer = defineComponent({
         ? { width: window.innerWidth, height: window.innerHeight }
         : { width: el.clientWidth, height: el.clientHeight };
 
+    // The container's size along the slide axis: its content box, which is the wrapper's
+    // room (frozen updateSize subtracts the padding too) and what the ResizeObserver
+    // watches. clientWidth/Height alone include the padding.
+    const axisSize = (el: HTMLElement): number => {
+      if (state.value.layout.direction === 'vertical') {
+        if (props.height != null) return props.height;
+        const { paddingTop, paddingBottom } = getComputedStyle(el);
+        return el.clientHeight - (parseFloat(paddingTop) || 0) - (parseFloat(paddingBottom) || 0);
+      }
+      if (props.width != null) return props.width;
+      const { paddingLeft, paddingRight } = getComputedStyle(el);
+      return el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+    };
+
+    // cssMode: the wrapper's scroll offset and the engine's translate are one position in two
+    // conventions. The engine's own translate (what a scroll target carries) is <= 0 going
+    // forward in every direction, while a scroll offset grows going forward, except a
+    // horizontal RTL scroll, which runs from 0 into negatives. `state.translate` is mirrored
+    // for horizontal RTL (the frozen convention), so from IT the offset is -translate everywhere.
+    const rtlScroll = (): boolean =>
+      engine.state.layout.rtl && engine.state.layout.direction !== 'vertical';
+    const scrollOffsetOf = (engineTranslate: number): number =>
+      rtlScroll() ? engineTranslate : -engineTranslate;
+    const engineTranslateOf = (scrollOffset: number): number =>
+      rtlScroll() ? scrollOffset : -scrollOffset;
+
+    // cssMode: the wrapper's scroll position IS the slider's position. After a measure the
+    // engine has re-snapped the strip onto its slide in the new grid, but the browser left
+    // the scroll where the old layout had it (or moved it: re-snapped, clamped). Put it
+    // where the engine has the strip, once the slides carry their new sizes: a scroll
+    // written against the old widths would itself be snapped onto the wrong stop.
+    const seatScroll = (): void => {
+      const el = wrapperEl.value;
+      const s = engine.state;
+      if (!el || !s.layout.cssMode) return;
+      const side = s.layout.direction === 'vertical' ? 'scrollTop' : 'scrollLeft';
+      const pos = -s.translate; // see scrollOffsetOf: state.translate is already mirrored
+      if (Math.abs(el[side] - pos) >= 1) el[side] = pos;
+    };
+
     const measure = (): void => {
       const el = containerEl.value;
       if (!el) return;
       const vertical = state.value.layout.direction === 'vertical';
-      const size =
-        (vertical ? (props.height ?? el.clientHeight) : (props.width ?? el.clientWidth)) ?? 0;
+      const size = axisSize(el);
       if (size <= 0) return;
       if (props.breakpoints) {
         engine.setBreakpointDimensions(breakpointDims(el));
@@ -350,6 +394,7 @@ const Surfer = defineComponent({
       } else {
         engine.setGeometry({ containerSize: size });
       }
+      if (engine.state.layout.cssMode) void nextTick(seatScroll);
     };
 
     // measure() triggered by a resize source (RO / window) — bracket it with events.
@@ -585,6 +630,20 @@ const Surfer = defineComponent({
         coreEmit('sliderMove', e);
       }
     };
+    // Port of frozen slideToClickedSlide. Under loop the tapped slide is addressed by its real
+    // index, so the loop can rotate as it needs to; a tap while a loop move is still in flight
+    // is ignored, as frozen does, since the layout it was aimed at is about to change.
+    const slideToClicked = (pos: number): void => {
+      const s = state.value;
+      const slide = s.slides[pos];
+      if (!slide || pos === s.activeIndex) return;
+      if (s.layout.loop) {
+        if (s.animating) return;
+        engine.slideToLoop(slide.realIndex);
+      } else {
+        engine.slideTo(pos);
+      }
+    };
     const onPointerUp = (e: PointerEvent): void => {
       if (e.pointerId !== activePointerId) return;
       activePointerId = null;
@@ -600,6 +659,8 @@ const Surfer = defineComponent({
         host.clickedSlide.value = clickedPos >= 0 ? clickedEl : null;
         host.clickedIndex.value =
           clickedPos >= 0 ? (state.value.slides[clickedPos]?.index ?? -1) : -1;
+        // Frozen order: updateClickedSlide moves to the tapped slide before tap/click emit.
+        if (props.slideToClickedSlide && clickedPos >= 0) slideToClicked(clickedPos);
         coreEmit('tap', e);
         coreEmit('click', e);
         if (e.timeStamp - lastTapTime < 300 && lastTapTarget === e.target) {
@@ -699,8 +760,19 @@ const Surfer = defineComponent({
     const onWrapperScroll = (): void => {
       const el = wrapperEl.value;
       if (!el) return;
+      // A resize moves the scroll before the ResizeObserver reports it in WebKit: the
+      // browser re-snaps onto the slide at its new offset, or clamps a track that grew.
+      // Read against the old grid, that position names another slide. So when the
+      // container is no longer the size last measured, re-measure first, from the slide
+      // the strip was on; measure() then seats the scroll on it.
+      const container = containerEl.value;
+      const size = container ? axisSize(container) : 0;
+      if (size > 0 && engine.state.size > 0 && size !== engine.state.size) {
+        measure();
+        return;
+      }
       const vertical = state.value.layout.direction === 'vertical';
-      engine.setTranslate(-(vertical ? el.scrollTop : el.scrollLeft));
+      engine.setTranslate(engineTranslateOf(vertical ? el.scrollTop : el.scrollLeft));
     };
 
     // cssMode: when a programmatic move emits a scroll target, scroll the wrapper there.
@@ -711,7 +783,7 @@ const Surfer = defineComponent({
         const el = wrapperEl.value;
         if (!el) return;
         const vertical = state.value.layout.direction === 'vertical';
-        const pos = state.value.layout.rtl ? target.translate : -target.translate;
+        const pos = scrollOffsetOf(target.translate);
         const side = vertical ? 'scrollTop' : 'scrollLeft';
         if (target.speed === 0) {
           el[side] = pos;
@@ -757,7 +829,7 @@ const Surfer = defineComponent({
         if (!el || !active) return;
         const s = state.value;
         const vertical = s.layout.direction === 'vertical';
-        el[vertical ? 'scrollTop' : 'scrollLeft'] = s.layout.rtl ? s.translate : -s.translate;
+        el[vertical ? 'scrollTop' : 'scrollLeft'] = -s.translate; // mirrored: see scrollOffsetOf
       },
       { flush: 'post' },
     );
@@ -765,7 +837,7 @@ const Surfer = defineComponent({
       () => props.breakpointsBase,
       () => {
         syncWindowResize();
-        nextTick(() => measure());
+        void nextTick(() => measure());
       },
     );
 
@@ -783,7 +855,7 @@ const Surfer = defineComponent({
       () => [props.height, props.width],
       () => {
         applyForcedSize();
-        nextTick(() => measure());
+        void nextTick(() => measure());
       },
       { flush: 'post' },
     );
@@ -793,7 +865,7 @@ const Surfer = defineComponent({
       // harvested.value (the slot is invoked in render); push it now so the engine
       // has slides before onReady fires at the end of this hook.
       pushSlides();
-      nextTick(() => measure());
+      void nextTick(() => measure());
       applyGrabCursor(false);
       applyForcedSize();
       applyAutoHeight();
@@ -916,6 +988,13 @@ const Surfer = defineComponent({
       };
       // For slidesPerView:'auto' every slide's style is identical, so they all share one.
       const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
+      // The `isNear` span, worked out on the first slide that has a slot to hand it to.
+      let near: NearWindow | undefined;
+      // Classes contributed through host.moduleClasses (Thumbs marks a thumbs surfer this way).
+      // Usually none: then this is one empty-object read per render and no per-slide work.
+      const contributed = Object.values(host.moduleClasses.value);
+      const slideExtras: ReadonlyMap<number, string>[] = [];
+      for (const c of contributed) if (c.slides) slideExtras.push(c.slides);
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
@@ -944,6 +1023,7 @@ const Surfer = defineComponent({
             ...(animatingNow.value ? ['v-surfer-animating'] : []),
             ...(noHoverActive.value ? ['v-surfer-no-hover'] : []),
             ...effectClasses.value,
+            ...contributed.flatMap((c) => c.container ?? []),
           ],
           style: {
             // `clip`, not `hidden`: the wrapper's layout spans every slide, so a `hidden`
@@ -1013,6 +1093,10 @@ const Surfer = defineComponent({
                 const item = harvested.value[cs.realIndex];
                 // Shared per-slide attrs — identical whether the slide has content or not.
                 const slideClass = slideClassNames(cs);
+                for (const extra of slideExtras) {
+                  const cls = extra.get(cs.realIndex);
+                  if (cls) slideClass.push(cls);
+                }
                 // Loop mode: tag each slide with its real (original) index so consumers
                 // (navigation, a11y, external code) can identify slides by real position.
                 // Mirrors frozen's data-v-surfer-slide-index set in loopCreate (src/core/loop/loopCreate.ts:22)
@@ -1058,6 +1142,14 @@ const Surfer = defineComponent({
                 // carries these (fall-through) attrs AND provides the slide's flags for
                 // useSurferSlide(). The <Item> slot still receives `flags` positionally,
                 // so <Item v-slot> access is unchanged. Single root → no SSR fragment anchors.
+                near ??= nearWindow({
+                  slides: s.slides,
+                  activeIndex: s.activeIndex,
+                  slidesPerView: engine.params.slidesPerView,
+                  centeredSlides: engine.params.centeredSlides,
+                  loop: s.layout.loop,
+                  range: props.nearRange,
+                });
                 const flags: ItemFlags = {
                   index: cs.index,
                   realIndex: cs.realIndex,
@@ -1066,6 +1158,8 @@ const Surfer = defineComponent({
                   isNext: cs.isNext,
                   isVisible: cs.isVisible,
                   isFullyVisible: cs.isFullyVisible,
+                  isNear: isNearIndex(near, cs.index),
+                  progress: cs.progress,
                   data: item.data,
                 };
                 // Same merge rule as the plain path: <Item> attrs go UNDER the slide props, and

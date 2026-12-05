@@ -47,6 +47,7 @@ All of these are `ComputedRef`/`ShallowRef` — read `.value`.
 | `slideEls` | `ShallowRef<(HTMLElement \| null)[]>` | Slide elements |
 | `clickedIndex` | `ShallowRef<number>` | Last tapped slide index, `-1` when none |
 | `clickedSlide` | `ShallowRef<HTMLElement \| null>` | Last tapped slide element |
+| `moduleClasses` | `ShallowRef<Record<string, ModuleClasses>>` | Extra classes for the container and slides (slides keyed by real index), one entry per contributor so they never overwrite each other. Another surfer's module may write here — [Thumbs](/api/modules/thumbs) marks the thumbs surfer this way. Replace the record rather than mutating it |
 
 ## Navigation methods
 
