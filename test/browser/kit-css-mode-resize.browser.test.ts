@@ -76,7 +76,36 @@ function slideInView(el: HTMLElement, centered = false): number | null {
   return null;
 }
 
+// RTL: slides run right to left, so the slide in view is the one whose RIGHT edge sits at
+// the container's right edge. The scroll offset runs negative, and state.translate is
+// mirrored (the frozen RTL convention), so translate = -scrollLeft holds here as well.
+function slideInViewRtl(el: HTMLElement): number | null {
+  const box = el.querySelector<HTMLElement>('.v-surfer')!.getBoundingClientRect();
+  for (const slide of el.querySelectorAll<HTMLElement>('.v-surfer-slide')) {
+    const r = slide.getBoundingClientRect();
+    if (Math.abs(r.right - box.right) < 1) return Number(slide.textContent!.replace('Slide ', ''));
+  }
+  return null;
+}
+
 describe('cssMode keeps its slide across a resize (browser)', () => {
+  it.each([
+    ['rtl, shrink', 600, 400],
+    ['rtl, grow', 600, 900],
+  ] as const)('%s', async (_label, from, to) => {
+    const { el, host } = await mount({ slidesPerView: 1, rtl: true }, from);
+    await settle();
+    host.engine.slideTo(2, { speed: 0 });
+    await settle();
+    expect(slideInViewRtl(el)).toBe(2);
+
+    el.style.width = `${to}px`;
+    await settle();
+    expect(host.state.value.activeIndex).toBe(2);
+    expect(slideInViewRtl(el)).toBe(2);
+    expect(host.state.value.translate).toBeCloseTo(-wrapper(el).scrollLeft, 0);
+  });
+
   it.each([
     ['slidesPerView 1, shrink', { slidesPerView: 1 }, 2, 600, 400],
     ['slidesPerView 1, grow', { slidesPerView: 1 }, 2, 600, 900],

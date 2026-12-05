@@ -345,6 +345,18 @@ const Surfer = defineComponent({
       return el.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
     };
 
+    // cssMode: the wrapper's scroll offset and the engine's translate are one position in two
+    // conventions. The engine's own translate (what a scroll target carries) is <= 0 going
+    // forward in every direction, while a scroll offset grows going forward, except a
+    // horizontal RTL scroll, which runs from 0 into negatives. `state.translate` is mirrored
+    // for horizontal RTL (the frozen convention), so from IT the offset is -translate everywhere.
+    const rtlScroll = (): boolean =>
+      engine.state.layout.rtl && engine.state.layout.direction !== 'vertical';
+    const scrollOffsetOf = (engineTranslate: number): number =>
+      rtlScroll() ? engineTranslate : -engineTranslate;
+    const engineTranslateOf = (scrollOffset: number): number =>
+      rtlScroll() ? scrollOffset : -scrollOffset;
+
     // cssMode: the wrapper's scroll position IS the slider's position. After a measure the
     // engine has re-snapped the strip onto its slide in the new grid, but the browser left
     // the scroll where the old layout had it (or moved it: re-snapped, clamped). Put it
@@ -355,7 +367,7 @@ const Surfer = defineComponent({
       const s = engine.state;
       if (!el || !s.layout.cssMode) return;
       const side = s.layout.direction === 'vertical' ? 'scrollTop' : 'scrollLeft';
-      const pos = s.layout.rtl ? s.translate : -s.translate;
+      const pos = -s.translate; // see scrollOffsetOf: state.translate is already mirrored
       if (Math.abs(el[side] - pos) >= 1) el[side] = pos;
     };
 
@@ -760,7 +772,7 @@ const Surfer = defineComponent({
         return;
       }
       const vertical = state.value.layout.direction === 'vertical';
-      engine.setTranslate(-(vertical ? el.scrollTop : el.scrollLeft));
+      engine.setTranslate(engineTranslateOf(vertical ? el.scrollTop : el.scrollLeft));
     };
 
     // cssMode: when a programmatic move emits a scroll target, scroll the wrapper there.
@@ -771,7 +783,7 @@ const Surfer = defineComponent({
         const el = wrapperEl.value;
         if (!el) return;
         const vertical = state.value.layout.direction === 'vertical';
-        const pos = state.value.layout.rtl ? target.translate : -target.translate;
+        const pos = scrollOffsetOf(target.translate);
         const side = vertical ? 'scrollTop' : 'scrollLeft';
         if (target.speed === 0) {
           el[side] = pos;
@@ -817,7 +829,7 @@ const Surfer = defineComponent({
         if (!el || !active) return;
         const s = state.value;
         const vertical = s.layout.direction === 'vertical';
-        el[vertical ? 'scrollTop' : 'scrollLeft'] = s.layout.rtl ? s.translate : -s.translate;
+        el[vertical ? 'scrollTop' : 'scrollLeft'] = -s.translate; // mirrored: see scrollOffsetOf
       },
       { flush: 'post' },
     );
