@@ -1,4 +1,4 @@
-import { shallowRef, onMounted, onBeforeUnmount, type ShallowRef } from 'vue';
+import { computed, shallowRef, onMounted, onBeforeUnmount, type Ref } from 'vue';
 
 const QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -16,15 +16,20 @@ const update = (): void => {
 
 /**
  * Reactive `prefers-reduced-motion: reduce` state, shared across all consumers.
- * SSR-safe: `false` on the server, and never written before a client mount — the
- * hydration render (which happens before any onMounted fires) always reads the
- * value the server rendered with. Must be called from a component `setup()`.
+ * SSR-safe: `false` on the server, and `false` in each consumer until that consumer
+ * has mounted. The shared value alone is not enough: once the first consumer mounts
+ * it may already be true, and a consumer hydrating later (a lazy/async component)
+ * would render that into its hydration pass, mismatching the server HTML. So each
+ * consumer gates it on its own mount and picks up the real value one tick later.
+ * Must be called from a component `setup()`.
  */
-export function usePrefersReducedMotion(): ShallowRef<boolean> {
+export function usePrefersReducedMotion(): Readonly<Ref<boolean>> {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return prefers;
   }
+  const mounted = shallowRef(false);
   onMounted(() => {
+    mounted.value = true;
     consumers += 1;
     if (consumers === 1) {
       mql = window.matchMedia(QUERY);
@@ -43,5 +48,5 @@ export function usePrefersReducedMotion(): ShallowRef<boolean> {
       prefers.value = false;
     }
   });
-  return prefers;
+  return computed(() => mounted.value && prefers.value);
 }
