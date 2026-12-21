@@ -186,6 +186,44 @@ export function defineEffectModule<P extends object>(
       // (the teardown clears included) goes through `put`, so the cache cannot go stale.
       // Safe because these six properties have exactly one writer: this module.
       const written = new WeakMap<HTMLElement, Record<string, string>>();
+
+      // Each slide's shadow elements as the last full lookup left them: the spec class names
+      // they answer to, and the element found or made for each spec. While the slide's spec
+      // list is unchanged and nothing has changed inside the slide since (see `observer`), the
+      // lookup would remove nothing and find these same elements, so its two subtree queries
+      // are skipped. Keyed by element, like `written`.
+      const shadowsOf = new WeakMap<HTMLElement, { key: string; els: HTMLElement[] }>();
+
+      // Changes made inside the slides by anyone else since apply() last looked: nodes added or
+      // removed, and class changes, anywhere in a slide's subtree. Those are all apply() reads
+      // there (it finds the shadows by class). A slide with any is looked up afresh, and the run
+      // it lands in is never skipped (see `applied`). The effect's own writes are styles, which
+      // are not observed, and the nodes it adds or removes itself are dropped at the end of
+      // apply(). Made on mount, where apply() first runs; without it nothing is reused.
+      let observer: MutationObserver | undefined;
+      const observed = new WeakSet<Node>();
+      let slidesTouched = false;
+      const takeChanges = (records: MutationRecord[]): void => {
+        for (const record of records) {
+          slidesTouched = true;
+          for (let node: Node | null = record.target; node !== null; node = node.parentNode) {
+            if (observed.has(node)) {
+              shadowsOf.delete(node as HTMLElement);
+              break;
+            }
+          }
+        }
+      };
+      const observe = (el: HTMLElement): void => {
+        if (observer === undefined || observed.has(el)) return;
+        observed.add(el);
+        observer.observe(el, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          attributeFilter: ['class'],
+        });
+      };
       type OwnedProp =
         | 'transform'
         | 'opacity'
@@ -257,16 +295,65 @@ export function defineEffectModule<P extends object>(
         effectOwnedKeys = Object.keys(nextOverrides) as (keyof EngineParamsInput)[];
       };
 
+      // The inputs of the last apply(). <Surfer> hands slideEls a new array after every
+      // render, so both watchers below run for every commit, almost always with the same
+      // elements: the slideEls one right after the state one, or, when the next commit lands
+      // first, in the same flush as it. From the same inputs apply() computes the same styles,
+      // `put` writes none of them, and the shadows it looks up are the ones it made: the second
+      // run is skipped (it was half of an effect's work per frame), unless something changed
+      // inside the slides since the last run (see `observer`). The config is reactive and
+      // can change in place, so a deep watcher, made on mount (apply() runs on the client only;
+      // the server would still run a sync watcher), stamps each change.
+      let configVersion = 0;
+      let applied:
+        | {
+            ctx: EffectCtx;
+            config: number;
+            els: readonly (HTMLElement | null)[];
+            owner: unknown;
+          }
+        | undefined;
+      const sameAsApplied = (
+        ctx: EffectCtx,
+        els: readonly (HTMLElement | null)[],
+        owner: unknown,
+      ): boolean => {
+        if (applied === undefined || observer === undefined || slidesTouched) return false;
+        const last = applied.ctx;
+        if (
+          applied.config !== configVersion ||
+          applied.owner !== owner ||
+          last.state !== ctx.state ||
+          last.containerSize !== ctx.containerSize ||
+          last.crossSize !== ctx.crossSize ||
+          last.perspective !== ctx.perspective ||
+          last.gap !== ctx.gap ||
+          last.axis !== ctx.axis ||
+          last.rtl !== ctx.rtl ||
+          last.cssMode !== ctx.cssMode ||
+          applied.els.length !== els.length
+        ) {
+          return false;
+        }
+        for (let i = 0; i < els.length; i++) if (applied.els[i] !== els[i]) return false;
+        return true;
+      };
+
       const apply = (): void => {
+        if (observer !== undefined) takeChanges(observer.takeRecords());
         const ctx = buildCtx();
-        const params = resolveParams();
         const slideEls = host.slideEls.value;
+        const owner = host.transitionOwner.value;
+        if (sameAsApplied(ctx, slideEls, owner)) return;
+        applied = { ctx, config: configVersion, els: slideEls, owner };
+        const params = resolveParams();
         const slides = host.state.value.slides;
 
         for (let i = 0; i < slideEls.length; i++) {
           const el = slideEls[i];
           const slide = slides[i];
           if (!el || !slide) continue;
+          observe(el);
 
           const style = descriptor.slideStyle(slide, ctx, params);
 
@@ -297,7 +384,7 @@ export function defineEffectModule<P extends object>(
           }
           // Frame-driven (the tween module): each frame's position IS the animation, so a
           // CSS duration here would interpolate between frames and lag a step behind.
-          if (host.transitionOwner.value) duration = 0;
+          if (owner) duration = 0;
           const durationMs = `${duration}ms`;
           // The engine's curve travels with its duration. '' hands it back to the
           // stylesheet, so an unset `easing` leaves each effect's own CSS in charge.
@@ -307,23 +394,33 @@ export function defineEffectModule<P extends object>(
 
           if (descriptor.shadows) {
             const specs = descriptor.shadows(slide, ctx, params);
-
-            // Remove shadow children not in the current spec list. The spec class lists
-            // are split once per slide, not once per child per spec.
-            const children = el.querySelectorAll('[class*="v-surfer-slide-shadow"]');
-            if (children.length > 0) {
-              const specClasses = specs.map((spec) => spec.className.split(' ').filter(Boolean));
-              children.forEach((child) => {
-                const matchesASpec = specClasses.some((classes) =>
-                  classes.every((c) => child.classList.contains(c)),
-                );
-                if (!matchesASpec) child.remove();
-              });
+            let key = '';
+            for (const spec of specs) key += `${spec.className}\n`;
+            const known = shadowsOf.get(el);
+            let shadowEls: HTMLElement[];
+            if (observer !== undefined && known !== undefined && known.key === key) {
+              shadowEls = known.els;
+            } else {
+              // Remove shadow children not in the current spec list. The spec class lists
+              // are split once per slide, not once per child per spec.
+              const children = el.querySelectorAll('[class*="v-surfer-slide-shadow"]');
+              if (children.length > 0) {
+                const specClasses = specs.map((spec) => spec.className.split(' ').filter(Boolean));
+                children.forEach((child) => {
+                  const matchesASpec = specClasses.some((classes) =>
+                    classes.every((c) => child.classList.contains(c)),
+                  );
+                  if (!matchesASpec) child.remove();
+                });
+              }
+              shadowEls = specs.map((spec) => ensureShadow(el, spec.className));
+              shadowsOf.set(el, { key, els: shadowEls });
             }
 
-            // Ensure each spec shadow exists with correct opacity
-            for (const spec of specs) {
-              const shadowEl = ensureShadow(el, spec.className);
+            // Each spec's shadow with its opacity
+            for (let k = 0; k < specs.length; k++) {
+              const spec = specs[k]!;
+              const shadowEl = shadowEls[k]!;
               put(shadowEl, 'opacity', String(spec.opacity));
               if (spec.style) {
                 for (const [prop, value] of Object.entries(spec.style)) {
@@ -338,9 +435,20 @@ export function defineEffectModule<P extends object>(
             removeShadows(el, '[class*="v-surfer-slide-shadow"]');
           }
         }
+        // This run's own node changes (shadows made or removed) are not someone else's.
+        observer?.takeRecords();
+        slidesTouched = false;
       };
 
       onMounted(() => {
+        if (typeof MutationObserver !== 'undefined') observer = new MutationObserver(takeChanges);
+        watch(
+          () => (host.config as Record<string, unknown>)[descriptor.name],
+          () => {
+            configVersion += 1;
+          },
+          { deep: true, flush: 'sync' },
+        );
         publishEffect();
         apply();
       });
@@ -368,6 +476,7 @@ export function defineEffectModule<P extends object>(
           put(el, 'transitionTimingFunction', '');
           removeShadows(el, '[class*="v-surfer-slide-shadow"]');
         }
+        observer?.disconnect();
       });
 
       // Re-publish and re-apply when engine state changes (slide positions, active index, etc.)
@@ -381,7 +490,7 @@ export function defineEffectModule<P extends object>(
         { flush: 'post' },
       );
 
-      // Re-apply when slide DOM elements change (e.g. after virtual scroll update)
+      // Re-apply when slide DOM elements change (e.g. after virtual scroll update).
       watch(
         host.slideEls,
         () => {
