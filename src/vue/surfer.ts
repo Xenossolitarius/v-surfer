@@ -23,7 +23,7 @@ import {
 import { buildHost, tapHostBus, HOST_KEY, type ModuleHost, type ModuleDef } from './module-host';
 import { getItems, type HarvestedItem, type HarvestResult, type ItemFlags } from './get-items';
 import { SLIDE_DATA, SlideRoot, type SlideRootData } from './slide-context';
-import { renderTransform, type Direction } from '../headless/direction';
+import { renderTransform, rtlTranslate, type Direction } from '../headless/direction';
 import { readLiveTranslate } from './live-translate';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
 import { autoHeightTargetIndices } from '../headless/auto-height';
@@ -538,6 +538,10 @@ const Surfer = defineComponent({
       if (Math.abs(el[side] - pos) >= 1) el[side] = pos;
     };
 
+    // The slides slideEls holds the elements of, in the same order: every slide, or under
+    // virtual the rendered window only. Set with slideEls, from the render that made them.
+    let slideElsSlides: readonly { index: number; realIndex: number; size: number }[] = [];
+
     const measure = (): void => {
       const el = containerEl.value;
       if (!el) return;
@@ -548,13 +552,18 @@ const Surfer = defineComponent({
         engine.setBreakpointDimensions(breakpointDims(el));
       }
       if (props.slidesPerView === 'auto') {
-        // setGeometry expects sizes keyed by REAL slide index. slideEls is in layout
-        // order, so place each measured size at its slide's realIndex.
-        const order = engine.state.slides;
-        const sizes = Array.from<number>({ length: order.length }).fill(0);
+        // setGeometry expects sizes keyed by REAL slide index: place each measured size at
+        // the realIndex of the slide its element was rendered for. Under virtual the slides
+        // outside the window have no element and get no size: the engine fills them in.
+        const count = engine.state.slides.length;
+        const sizes: (number | undefined)[] = engine.params.virtual
+          ? Array.from<number | undefined>({ length: count })
+          : Array.from<number>({ length: count }).fill(0);
+        // An element the last render removed is still listed until the next commit of
+        // slideEls; detached, it measures 0, so it is skipped.
         slideEls.value.forEach((s, i) => {
-          const realIdx = order[i]?.realIndex;
-          if (s && realIdx !== undefined)
+          const realIdx = slideElsSlides[i]?.realIndex;
+          if (s?.isConnected && realIdx !== undefined)
             sizes[realIdx] = vertical ? s.offsetHeight : s.offsetWidth;
         });
         engine.setGeometry({ containerSize: size, sizes });
@@ -1013,6 +1022,46 @@ const Surfer = defineComponent({
     // changes. flush:'post' so the DOM is laid out before we read offsetHeight.
     watch(state, () => applyAutoHeight(), { flush: 'post' });
     watch(slideEls, () => applyAutoHeight(), { flush: 'post' });
+    // Virtual + 'auto': a slide entering the window was laid out with the size the engine
+    // filled in for it (see setGeometry). Once the strip is at rest, measure the window if
+    // any rendered slide's real size differs. Not mid-move: setGeometry re-seats the position
+    // on the active slide and would cut the motion short. Checked when the window changes and
+    // when the strip comes to rest: a far move can land on slides it drew on the way. Slides
+    // that share a width never differ, so this measures nothing for them.
+    watch(
+      [slideEls, state],
+      ([els, s]) => {
+        if (!engine.params.virtual || props.slidesPerView !== 'auto') return;
+        if (s.animating || s.touching) return;
+        // A freeMode glide moves the strip without `animating`. (Under virtualTranslate the
+        // wrapper is parked and its transform says nothing.)
+        if (!virtualTranslate.value) {
+          const live = readLiveTranslate(wrapperEl.value, s.layout.direction, s.layout.rtl);
+          const at = rtlTranslate(s.layout.rtl, s.layout.direction) ? -s.translate : s.translate;
+          if (live !== undefined && Math.abs(live - at) >= 0.5) return;
+        }
+        // Against the size the engine holds now, not the one the slide was drawn with: a
+        // measurement updates the former at once, the latter only on the next render, so
+        // comparing with that would measure again and again within one flush.
+        const vertical = s.layout.direction === 'vertical';
+        const now = s.slides;
+        const n = Math.min(els.length, slideElsSlides.length);
+        for (let i = 0; i < n; i++) {
+          const el = els[i];
+          const drawn = slideElsSlides[i]!;
+          if (!el?.isConnected) continue;
+          const held =
+            now[drawn.index]?.realIndex === drawn.realIndex
+              ? now[drawn.index]
+              : now.find((x) => x.realIndex === drawn.realIndex);
+          if (held && Math.abs((vertical ? el.offsetHeight : el.offsetWidth) - held.size) > 0.5) {
+            measure();
+            return;
+          }
+        }
+      },
+      { flush: 'post' },
+    );
     watch(
       () => props.autoHeight,
       () => applyAutoHeight(),
@@ -1088,12 +1137,14 @@ const Surfer = defineComponent({
       const lo = vw ? Math.max(0, vw.from) : 0;
       const hi = vw ? Math.min(s.slides.length - 1, vw.to) : s.slides.length - 1;
       const rendered = vw ? s.slides.slice(lo, hi + 1) : s.slides;
-      // Position the clamped (non-wrapping) window at its true grid coordinates: the rendered
-      // subset starts at order-index `lo`, so it must shift right by the cumulative width of
-      // the hidden-left slides (slidesGrid[lo]). This makes virtual rendering positionally
-      // identical to non-virtual. Frozen's ported `vw.offset` assumes a wrapping render and
-      // over-shifts under loop; for non-loop slidesGrid[lo] equals it (from >= 0, grid[0] = 0).
-      const slideOffset = vw ? (s.slidesGrid[lo] ?? 0) : 0;
+      // Position the clamped (non-wrapping) window where its slides sit in the full strip: the
+      // rendered subset starts at order-index `lo`, so it shifts by the cumulative size of the
+      // hidden slides before it — slide `lo`'s layout offset. This makes virtual rendering
+      // positionally identical to non-virtual. Not slidesGrid[lo]: that is the snap coordinate,
+      // which centeredSlides and centerInsufficientSlides move off the layout position (it
+      // starts negative when centered). Frozen's ported `vw.offset` assumes a wrapping render
+      // and over-shifts under loop.
+      const slideOffset = vw ? (s.slides[lo]?.offset ?? 0) : 0;
 
       // Allocate a fresh staging array each render cycle so ref callbacks can
       // write to it without reading slideEls.value (which would register slideEls
@@ -1121,6 +1172,7 @@ const Surfer = defineComponent({
         : Array.from<HTMLElement | null>({ length: rendered.length }).fill(null);
       if (!ssr) {
         queueMicrotask(() => {
+          slideElsSlides = rendered;
           slideEls.value = newEls.slice(0, rendered.length);
         });
       }

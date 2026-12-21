@@ -28,7 +28,7 @@ import { computeLoopFix, loopSupported, loopedSlidesCount, slideToLoopTarget } f
 import { resolveBreakpoint, mergeBreakpointParams } from './breakpoints';
 import type { BreakpointParams } from './types';
 import { closestSlideIndex } from './slide-to-closest';
-import { virtualWindow } from './virtual';
+import { virtualWindow, type VirtualWindow } from './virtual';
 import { diffEvents, snapIndexOf } from './events';
 
 export function createEngine<T>(
@@ -61,11 +61,30 @@ export function createEngine<T>(
   // The current gesture began by catching a mid-flight strip (grab-to-stop). A release
   // without a real move must settle to the closest snap instead of stranding mid-position.
   let grabbedMidTransition = false;
+  // Under virtual, a timed move commits the target translate at once while the strip
+  // animates there from where it was, and the window is the target's. When that window does
+  // not hold what is on screen (a far move), `flightWindow` replaces it until the strip lands.
+  // `flightAt` is where the strip is (each frame's live reading). See beginFlight.
+  let flying = false;
+  let flightWindow: VirtualWindow | undefined;
+  let flightAt = 0;
+  let following = false;
+  const frame =
+    deps.frame ?? (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : undefined);
 
   // Per-slide measured sizes for slidesPerView:'auto', keyed by REAL slide index
   // (measuredSizes[realIndex] = that slide's size). rebuildGrid() maps it through
   // loopOrder so loop rotation never mis-aligns sizes. Numeric slidesPerView ignores it.
-  let measuredSizes: number[] = [];
+  // Under virtual only the rendered window is measured, so this is sparse: it keeps each
+  // slide's last measured size until the container size or the slides change, and
+  // `sizesKnown` says whether it holds any (see autoSizes).
+  let measuredSizes: (number | undefined)[] = [];
+  let sizesKnown = false;
+  // The index the last slideTo asked for and the translate it resolved to. Under virtual +
+  // 'auto' a move to slides never rendered is resolved on estimated sizes; when their real
+  // sizes arrive and nothing has moved the strip since, the move is resolved again on them
+  // (see setGeometry), so it lands where it would have with every size known.
+  let slideToRequest: { index: number; translate: number } | null = null;
   let slidesSizesGrid: number[] = [];
   let slidesGrid: number[] = [0];
   let snapGrid: number[] = [0];
@@ -113,6 +132,129 @@ export function createEngine<T>(
     }
   }
 
+  // The render window under `virtual`, built around the slide the strip is really at.
+  function computeVirtualWindow(): VirtualWindow | null {
+    if (!params.virtual) return null;
+    // Mid-drag the stored activeIndex is frozen (it only advances on release), but the window
+    // must follow the live translate or the rendered slides scroll off-screen and the viewport
+    // goes blank. Mirrors frozen's virtual.update(), which calls updateActiveIndex() on every
+    // setTranslate. At rest translate is snapped to -slidesGrid[activeIndex], so this equals
+    // activeIndex. Mid-flight, see beginFlight.
+    if (touching && slidesGrid.length > 0) {
+      return windowAround(activeIndexByTranslate(translate, slidesGrid, params));
+    }
+    return flightWindow ?? windowAround(activeIndex);
+  }
+
+  function windowAround(index: number): VirtualWindow {
+    return virtualWindow({
+      activeIndex: index,
+      slidesGrid,
+      slidesLength: loopOrder.length,
+      // 'auto' has no numeric slidesPerView for the window math. Frozen's virtual
+      // module forces every slide to one fixed size (slidesPerViewAutoSlideSize) and
+      // divides the container by it; here the slides keep their css sizes, and the
+      // window counts the ones that fit, or uses the consumer's estimate before anything
+      // is measured (incl. SSR). See virtualAutoSlidesPerView.
+      slidesPerView:
+        typeof params.slidesPerView === 'number'
+          ? params.slidesPerView
+          : virtualAutoSlidesPerView(index),
+      slidesPerGroup: params.slidesPerGroup,
+      centeredSlides: params.centeredSlides,
+      loop: params.loop,
+      addSlidesBefore: params.addSlidesBefore,
+      addSlidesAfter: params.addSlidesAfter,
+    });
+  }
+
+  // A timed move has just committed: the strip animates from `from` to `translate` over
+  // `duration` ms. The target's window holds the start of a short move, and then nothing
+  // changes. A far one would show nothing until the strip got there, so when the renderer can
+  // say where the strip is (deps.liveTranslate), follow it each frame and render what it shows.
+  function beginFlight(from: number, duration: number): void {
+    if (!(duration > 0) || from === translate || !params.virtual || params.cssMode) return;
+    if (!frame || slidesGrid.length === 0) return;
+    // A move that starts mid-flight goes on from the last live reading: where the strip is.
+    if (!flying) {
+      // Short: the target's window holds the whole way, as it did before following existed.
+      const way = spanOnScreen(from, translate);
+      if (way === null || holds(windowAround(activeIndex), way)) return;
+      if (deps.liveTranslate?.() === undefined) return;
+      flightAt = from;
+    }
+    flying = true;
+    placeFlightWindow();
+    if (following) return;
+    following = true;
+    const step = (): void => {
+      if (flying) {
+        const live = deps.liveTranslate?.();
+        if (live === undefined || Math.abs(live - translate) < 0.5) {
+          // Unreadable, or landed: the target's window.
+          flying = false;
+          flightWindow = undefined;
+        } else {
+          flightAt = live;
+          placeFlightWindow();
+        }
+        const shown = store.get().virtual;
+        const next = computeVirtualWindow();
+        if (!shown || !next || shown.from !== next.from || shown.to !== next.to) commit();
+      }
+      if (flying) frame(step);
+      else following = false;
+    };
+    frame(step);
+  }
+
+  // The window that holds the slides on screen now and up to a container further toward the
+  // target. What is drawn this frame can be shown later than the strip's position says: the
+  // compositor runs a transform transition ahead of a busy main thread, and some browsers
+  // step a transition every other frame. In order of preference: the target's own window
+  // (what the move renders without following), the window already shown, a new one.
+  function placeFlightWindow(): void {
+    const ahead =
+      flightAt + Math.max(-containerSize, Math.min(containerSize, translate - flightAt));
+    const need = spanOnScreen(flightAt, ahead);
+    if (need === null || holds(windowAround(activeIndex), need)) {
+      flightWindow = undefined;
+      return;
+    }
+    const shown = store.get().virtual;
+    if (shown && holds(shown, need)) {
+      flightWindow = shown;
+      return;
+    }
+    const a = windowAround(activeIndexByTranslate(flightAt, slidesGrid, params));
+    const b = windowAround(activeIndexByTranslate(ahead, slidesGrid, params));
+    const first = a.from <= b.from ? a : b;
+    flightWindow = { from: first.from, to: Math.max(a.to, b.to), offset: first.offset };
+  }
+
+  // The first and last slide (layout positions) on screen with the strip at either translate.
+  function spanOnScreen(t1: number, t2: number): [number, number] | null {
+    const n = offsetsGrid.length;
+    // Slide i is on screen at translate t when offset + size > -t and offset < containerSize - t.
+    const lo = -Math.max(t1, t2);
+    const hi = containerSize - Math.min(t1, t2);
+    let left = 0;
+    let right = n;
+    while (left < right) {
+      const mid = (left + right) >> 1;
+      if ((offsetsGrid[mid] ?? 0) + (slidesSizesGrid[mid] ?? 0) > lo) right = mid;
+      else left = mid + 1;
+    }
+    let last = left - 1;
+    while (last + 1 < n && (offsetsGrid[last + 1] ?? 0) < hi) last += 1;
+    return last < left ? null : [left, last];
+  }
+
+  // Whether `w`, as the renderer clamps it, draws every slide of `span`.
+  function holds(w: VirtualWindow, span: [number, number]): boolean {
+    return Math.max(0, w.from) <= span[0] && Math.min(loopOrder.length - 1, w.to) >= span[1];
+  }
+
   function buildSnapshot(): EngineState<T> {
     const { progress, isBeginning, isEnd } = computeProgress(translate, snapGrid);
     const progressLoop = params.loop
@@ -147,36 +289,7 @@ export function createEngine<T>(
         progress: denom === 0 ? 0 : (-translate + centeredOrigin - offset) / denom,
       };
     });
-    // During a drag the stored activeIndex is frozen (it only advances on release), but the
-    // virtual window must follow the live translate or the rendered slides scroll off-screen
-    // and the viewport goes blank. Mirror frozen's virtual.update(), which calls
-    // updateActiveIndex() on every setTranslate. In settled states translate is snapped to
-    // -slidesGrid[activeIndex], so this equals activeIndex (no non-drag divergence).
-    const windowActiveIndex =
-      params.virtual && touching && slidesGrid.length > 0
-        ? activeIndexByTranslate(translate, slidesGrid, params)
-        : activeIndex;
-    const virtual = params.virtual
-      ? virtualWindow({
-          activeIndex: windowActiveIndex,
-          slidesGrid,
-          slidesLength: loopOrder.length,
-          // 'auto' has no numeric slidesPerView for the window math. Frozen's virtual
-          // module derives one from the measured container size (slidesPerViewAutoSlideSize);
-          // here a consumer-supplied estimate (virtualAutoSlidesPerView) is used instead, so
-          // the window has a useful size even before/without measurement (incl. SSR). Falls
-          // back to 1 (frozen's no-estimate default) when unset.
-          slidesPerView:
-            typeof params.slidesPerView === 'number'
-              ? params.slidesPerView
-              : params.virtualAutoSlidesPerView || 1,
-          slidesPerGroup: params.slidesPerGroup,
-          centeredSlides: params.centeredSlides,
-          loop: params.loop,
-          addSlidesBefore: params.addSlidesBefore,
-          addSlidesAfter: params.addSlidesAfter,
-        })
-      : null;
+    const virtual = computeVirtualWindow();
     const snapshotTranslate = rtlTranslate(params.rtl, params.direction)
       ? -translate || 0
       : translate;
@@ -242,6 +355,11 @@ export function createEngine<T>(
   let lastEmitted: EngineState<T> | null = null;
   let suppressDiff = false;
   const commit = (): void => {
+    // Not in flight: a drag (whose translate is live), or no transition left to watch.
+    if (touching || transitionDuration === 0) {
+      flying = false;
+      flightWindow = undefined;
+    }
     const snap = buildSnapshot();
     live.state = snap;
     store.set(snap);
@@ -257,10 +375,7 @@ export function createEngine<T>(
   function rebuildGrid(): void {
     cssModeCenteredOffset = null;
     if (containerSize > 0 && slides.length > 0) {
-      const orderedSizes =
-        params.slidesPerView === 'auto'
-          ? loopOrder.map((realIdx) => measuredSizes[realIdx] ?? 0)
-          : measuredSizes;
+      const orderedSizes = params.slidesPerView === 'auto' ? autoSizes() : undefined;
       const g = computeGeometry(slides.length, containerSize, params, orderedSizes);
       slidesSizesGrid = g.slidesSizesGrid;
       slidesGrid = g.slidesGrid;
@@ -287,11 +402,80 @@ export function createEngine<T>(
     }
   }
 
-  function recompute(): void {
+  // 'auto' sizes in layout order. Not virtual: every slide is rendered and measured, and a
+  // missing size counts as 0. Virtual: only the rendered window is measured, so a slide with
+  // no size of its own takes the average of the measured ones. That is exact when the slides
+  // share a width, as they do when it comes from the CSS (px, vw, container units), and
+  // an estimate otherwise until the slide is rendered and measured.
+  function autoSizes(): number[] {
+    if (!params.virtual) return loopOrder.map((realIdx) => measuredSizes[realIdx] ?? 0);
+    let sum = 0;
+    let known = 0;
+    for (const size of measuredSizes) {
+      if (size !== undefined) {
+        sum += size;
+        known += 1;
+      }
+    }
+    const fill = known > 0 ? sum / known : 0;
+    return loopOrder.map((realIdx) => measuredSizes[realIdx] ?? fill);
+  }
+
+  // Under virtual + 'auto', sizes are kept per slide (see measuredSizes); a new set of
+  // slides shifts or replaces the real indices they are keyed by.
+  function forgetVirtualSizes(): void {
+    if (params.virtual && params.slidesPerView === 'auto') {
+      measuredSizes = [];
+      sizesKnown = false;
+    }
+  }
+
+  // The virtual window's slidesPerView for 'auto', which has no number. Once slides are
+  // measured: how many fit in the container from the window's active slide. Before that (the
+  // server, the first client render): the consumer's estimate.
+  function virtualAutoSlidesPerView(at: number): number {
+    if (!sizesKnown || containerSize <= 0 || slidesGrid.length === 0) {
+      return params.virtualAutoSlidesPerView || 1;
+    }
+    if (params.centeredSlides) {
+      // The active slide sits mid-container and the window spans floor(spv / 2) slides on each
+      // side of it, so count the slides in view on its busier side: near either end of the
+      // strip one side has few or none, and the other still shows its share.
+      const n = offsetsGrid.length;
+      const center = (offsetsGrid[at] ?? 0) + (slidesSizesGrid[at] ?? 0) / 2;
+      const half = containerSize / 2;
+      let before = 0;
+      while (
+        at - before - 1 >= 0 &&
+        (offsetsGrid[at - before - 1] ?? 0) + (slidesSizesGrid[at - before - 1] ?? 0) >
+          center - half
+      ) {
+        before += 1;
+      }
+      let after = 0;
+      while (at + after + 1 < n && (offsetsGrid[at + after + 1] ?? 0) < center + half) after += 1;
+      return 2 * Math.max(before, after) + 1;
+    }
+    const fit = (from: number): number => {
+      const start = slidesGrid[from] ?? 0;
+      let count = 1;
+      for (let i = from + 1; i < slidesGrid.length && slidesGrid[i]! - start < containerSize; i++) {
+        count += 1;
+      }
+      return count;
+    };
+    // A move back by one group starts with the strip where the slide a group further on is
+    // active, and what is in view from there stays on screen until the strip has moved. With
+    // sizes that differ, more can fit from there than from `at`.
+    const back = Math.min(at + params.slidesPerGroup, slidesGrid.length - 1);
+    return Math.max(fit(at), fit(back));
+  }
+
+  function recompute(index = activeIndex): void {
     rebuildGrid();
     warnIfLoopInsufficient();
     // Re-snap the current active index onto the new grid.
-    const target = resolveSlideTo(activeIndex, { params, snapGrid, slidesGrid });
+    const target = resolveSlideTo(index, { params, snapGrid, slidesGrid });
     activeIndex = target.slideIndex;
     translate = target.translate;
     transitionDuration = 0;
@@ -425,6 +609,7 @@ export function createEngine<T>(
     const target = resolveSlideTo(index, slideCtx());
     if (!measured())
       target.slideIndex = Math.min(target.slideIndex, Math.max(slides.length - 1, 0));
+    slideToRequest = { index, translate: target.translate };
     const moved = target.translate !== translate;
     const isTransition = speed > 0 && moved;
     const emitTransition = isTransition && !params.cssMode;
@@ -436,11 +621,15 @@ export function createEngine<T>(
       if (changed) emitEvent('beforeSlideChangeStart');
     }
     previousIndex = prevActive;
+    const from = translate;
     translate = target.translate;
     activeIndex = target.slideIndex;
     transitionDuration = speed;
     transitionEasing = easing ?? params.easing;
-    if (isTransition) animating = true;
+    if (isTransition) {
+      animating = true;
+      beginFlight(from, speed);
+    }
     if (params.cssMode) scrollSnapTargetPending = { translate: target.translate, speed };
     commit();
     if (params.cssMode) scrollSnapTargetPending = null;
@@ -467,11 +656,13 @@ export function createEngine<T>(
   }
 
   function applyFreeTranslate(nextTranslate: number, duration: number, easing?: string): void {
+    const from = translate;
     translate = nextTranslate;
     transitionDuration = duration;
     transitionEasing = easing ?? params.easing;
     previousIndex = activeIndex;
     activeIndex = activeIndexByTranslate(translate, slidesGrid, params);
+    beginFlight(from, duration);
     commit();
   }
 
@@ -506,6 +697,7 @@ export function createEngine<T>(
     pendingBounce = null;
     slides = nextSlides;
     loopOrder = slides.map((_, i) => i);
+    forgetVirtualSizes();
     recompute();
     if (slides.length === 0) {
       // Preserve nextActive so that a subsequent insert can re-snap to the same position,
@@ -595,6 +787,7 @@ export function createEngine<T>(
     setSlides(next) {
       slides = next.slice();
       loopOrder = slides.map((_, i) => i);
+      forgetVirtualSizes();
       recompute();
       commit();
     },
@@ -603,9 +796,24 @@ export function createEngine<T>(
     // through loopOrder internally, so callers feed a stable real-index array that
     // never goes stale when loop rotation changes the layout order.
     setGeometry({ containerSize: size, sizes }) {
+      let index = activeIndex;
+      if (params.virtual && params.slidesPerView === 'auto') {
+        // Only the rendered window has sizes; keep the rest (see measuredSizes). A new
+        // container size makes them stale: css widths may follow the container.
+        if (size !== containerSize) forgetVirtualSizes();
+        else if (slideToRequest?.translate === translate) index = slideToRequest.index;
+        sizes?.forEach((v, i) => {
+          if (v !== undefined) {
+            measuredSizes[i] = v;
+            sizesKnown = true;
+          }
+        });
+      } else {
+        measuredSizes = sizes ? sizes.slice() : [];
+      }
       containerSize = size;
-      measuredSizes = sizes ? sizes.slice() : [];
-      recompute();
+      recompute(index);
+      if (slideToRequest?.index === index) slideToRequest.translate = translate;
       commit();
       emitEvent('update');
     },
@@ -967,6 +1175,8 @@ export function createEngine<T>(
       applySlideTo(target, params.speed);
     },
     onTransitionEnd() {
+      flying = false;
+      flightWindow = undefined;
       finishTransition();
       if (!pendingBounce) {
         commit();
@@ -987,6 +1197,8 @@ export function createEngine<T>(
       return () => eventListeners.delete(listener);
     },
     destroy() {
+      flying = false;
+      flightWindow = undefined;
       slides = [];
       store.clear();
       eventListeners.clear();
