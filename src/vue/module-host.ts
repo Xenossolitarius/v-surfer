@@ -264,15 +264,18 @@ export function useSurferHost<const M extends ModuleList = []>(
 }
 
 /**
- * Internal, not exported from the package: the host behind useSurferHost, with its base
- * params read by one function. <Surfer> passes one that reads its own props, so it builds
- * no getter per param.
+ * Internal, not exported from the package: a host with its base params read by one
+ * function, and its bus tap handed back rather than registered. <Surfer> builds its own
+ * host this way: it passes a function that reads its own props, so it builds no getter
+ * per param, and it keeps the tap itself. A host registered in `busTaps` stays alive
+ * through every young-generation GC until a full one (a WeakMap's values are kept by a
+ * scavenge even when the key is dead), and with it the <Surfer> that tapped its bus.
  */
-export function createHost<const M extends ModuleList = []>(
+export function buildHost<const M extends ModuleList = []>(
   resolveBase: () => Record<string, unknown>,
   moduleList?: M,
   configInput?: ConfigInput<M>,
-): TypedModuleHost<M> {
+): { host: TypedModuleHost<M>; tap: (listener: BusListener) => () => void } {
   const virtualTranslate = shallowRef(false);
   const effectClasses = shallowRef<string[]>([]);
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
@@ -344,7 +347,10 @@ export function createHost<const M extends ModuleList = []>(
     const slidesGrid = computed(() => state.value.slidesGrid);
     const snapGrid = computed(() => state.value.snapGrid);
     const slidesSizesGrid = computed(() => state.value.slidesSizesGrid);
-    const c: CoreHost & Pick<ModuleHost, 'config' | 'modules' | 'dispose'> = {
+    // The keys before the accessors and the ones after are written here; hostObject puts
+    // them around the accessors (see there). Same keys, order and descriptors as the single
+    // literal this was.
+    const head = {
       engine,
       state,
       activeIndex,
@@ -364,15 +370,8 @@ export function createHost<const M extends ModuleList = []>(
       slidesGrid,
       snapGrid,
       slidesSizesGrid,
-      get params() {
-        return engine.params;
-      },
-      get width() {
-        return containerEl.value?.clientWidth ?? 0;
-      },
-      get height() {
-        return containerEl.value?.clientHeight ?? 0;
-      },
+    } satisfies Partial<HostCore>;
+    const tail: Omit<HostCore, keyof typeof head | HostAccessorKey> = {
       goTo: (index, o) => engine.slideTo(index, o),
       next: (o) => engine.slideNext(o),
       prev: (o) => engine.slidePrev(o),
@@ -455,6 +454,7 @@ export function createHost<const M extends ModuleList = []>(
       modules,
       dispose: () => scope.stop(),
     };
+    const c: HostCore = hostObject(head, engine, containerEl, tail);
     for (const m of moduleList ?? NO_MODULES) {
       config[m.key] = { ...(configInput as Record<string, object> | undefined)?.[m.key] };
       if (m.setup) {
@@ -475,11 +475,70 @@ export function createHost<const M extends ModuleList = []>(
 
   // The modules' host is the public host: same object, same key order as the copy it replaces.
   const host = core as unknown as TypedModuleHost<M>;
-  busTaps.set(host, (listener) => {
+  const tap = (listener: BusListener): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
-  });
+  };
+  return { host, tap };
+}
+
+/**
+ * Internal, not exported from the package: the host behind useSurferHost, with its base
+ * params read by one function. Its bus tap is registered for tapHostBus.
+ */
+export function createHost<const M extends ModuleList = []>(
+  resolveBase: () => Record<string, unknown>,
+  moduleList?: M,
+  configInput?: ConfigInput<M>,
+): TypedModuleHost<M> {
+  const { host, tap } = buildHost(resolveBase, moduleList, configInput);
+  busTaps.set(host, tap);
   return host;
+}
+
+type HostCore = CoreHost & Pick<ModuleHost, 'config' | 'modules' | 'dispose'>;
+type HostAccessorKey = 'params' | 'width' | 'height';
+
+/**
+ * The host object: `head`'s keys, the `params` / `width` / `height` accessors, then
+ * `tail`'s keys. Made out here so each getter's closure holds only what it reads: `head`,
+ * `engine` and `tail` are never closed over, so they stay out of it.
+ *
+ * Why: V8 allocates the record behind every accessor property in the old generation, and
+ * a young-generation GC keeps alive everything an old object points to. A getter closed
+ * over createHost's scope would keep the host, its engine, every bus listener and the
+ * <Surfer> they reach alive until the next full GC, long after they were dropped. On a
+ * server that is every <Surfer> of every past render, promoted on each scavenge.
+ *
+ * `params` reads through the engine's own `params` getter (taken once here), which holds
+ * only the engine's small state cell. Holding the engine object itself would hold
+ * everything again, through its methods' scope.
+ *
+ * The result is what one literal in createHost made: same keys in the same order, the
+ * accessors getter-only, enumerable, configurable, a fresh function per host, named
+ * `get params` etc.
+ */
+function hostObject<H extends object, Tl extends object>(
+  head: H,
+  engine: Engine<unknown>,
+  containerEl: ShallowRef<HTMLElement | null>,
+  tail: Tl,
+): H & Pick<CoreHost, HostAccessorKey> & Tl {
+  // oxlint-disable-next-line typescript/unbound-method -- the engine's getter reads its state cell, never `this`; binding it to the engine would hold the engine again.
+  const engineParams = Object.getOwnPropertyDescriptor(engine, 'params')?.get as () => EngineParams;
+  return {
+    ...head,
+    get params() {
+      return engineParams();
+    },
+    get width() {
+      return containerEl.value?.clientWidth ?? 0;
+    },
+    get height() {
+      return containerEl.value?.clientHeight ?? 0;
+    },
+    ...tail,
+  };
 }
 
 /** Inject the provided host. For <Item> and module components. */

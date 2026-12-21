@@ -10,6 +10,8 @@ import {
   onBeforeUnmount,
   nextTick,
   provide,
+  inject,
+  ssrContextKey,
   shallowRef,
   isVNode,
   camelize,
@@ -18,7 +20,7 @@ import {
   type VNode,
   type VNodeArrayChildren,
 } from 'vue';
-import { createHost, tapHostBus, HOST_KEY, type ModuleHost, type ModuleDef } from './module-host';
+import { buildHost, tapHostBus, HOST_KEY, type ModuleHost, type ModuleDef } from './module-host';
 import { getItems, type HarvestedItem, type HarvestResult, type ItemFlags } from './get-items';
 import { SLIDE_DATA, SlideRoot, type SlideRootData } from './slide-context';
 import { renderTransform, type Direction } from '../headless/direction';
@@ -299,7 +301,10 @@ const Surfer = defineComponent({
       return out;
     };
 
-    const host = props.host ?? createHost(resolveProps, props.modules, props.config);
+    // A host of our own keeps its bus tap here, not in tapHostBus's registry (see buildHost).
+    const own =
+      props.host == null ? buildHost(resolveProps, props.modules, props.config) : undefined;
+    const host: ModuleHost = own ? own.host : (props.host as ModuleHost);
     provide(HOST_KEY, host);
     const {
       engine,
@@ -322,19 +327,26 @@ const Surfer = defineComponent({
     // (added in render) is the CSS safety net for explicit per-call speeds.
     const prefersReducedMotion = usePrefersReducedMotion();
     const reducedMotionActive = computed(() => props.reducedMotion && prefersReducedMotion.value);
-    watchEffect(() => {
+    const applyReducedMotion = (active: boolean): void => {
+      const overrides = { ...host.paramOverrides.value };
+      if (active) overrides.speed = 0;
+      else delete overrides.speed;
+      host.paramOverrides.value = overrides;
+    };
+    if (inject(ssrContextKey, null)) {
+      // Server render: what the two watchers below do on their first run, which is all they
+      // ever do there (Vue stops a watcher that runs during SSR setup right after that run).
+      // Vue's watcher closures are allocated in the old generation and hold this component,
+      // so each such watcher would keep this <Surfer> alive through every young-generation GC
+      // until a full one, long after the render that made it.
       host.reducedMotion.value = reducedMotionActive.value;
-    });
-    watch(
-      reducedMotionActive,
-      (active) => {
-        const overrides = { ...host.paramOverrides.value };
-        if (active) overrides.speed = 0;
-        else delete overrides.speed;
-        host.paramOverrides.value = overrides;
-      },
-      { immediate: true },
-    );
+      applyReducedMotion(reducedMotionActive.value);
+    } else {
+      watchEffect(() => {
+        host.reducedMotion.value = reducedMotionActive.value;
+      });
+      watch(reducedMotionActive, applyReducedMotion, { immediate: true });
+    }
 
     // Motion state, as two container classes. `dragging` is a gesture that has actually
     // moved the strip — NOT the whole pointerdown window: allowClick stays true for a press
@@ -364,7 +376,8 @@ const Surfer = defineComponent({
       if (payload === undefined) emit(name);
       else emit(name, payload);
     };
-    const offForwarders = tapHostBus(host, forward) ?? onEachCoreEvent(host, forward);
+    const offForwarders =
+      (own ? own.tap(forward) : tapHostBus(host, forward)) ?? onEachCoreEvent(host, forward);
 
     // Harvested <Item> templates. A PLAIN holder (not a ref): it is written from
     // inside the render fn — where the slot IS invoked, so Vue tracks the slot's
