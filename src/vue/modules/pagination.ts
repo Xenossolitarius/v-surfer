@@ -145,9 +145,10 @@ const SurferPagination = defineComponent({
 
     // paginationRender re-fires when the bullet DOM rebuilds — frozen render() on a structural
     // change (type or bullet count). flush 'post' so rootEl reflects the rebuilt DOM; not
-    // immediate (onMounted already covers the initial render).
+    // immediate (onMounted already covers the initial render). Two sources, compared one by
+    // one: a getter returning a fresh array would differ on every snapshot and fire per commit.
     watch(
-      () => [type(), model.value.bullets.length] as const,
+      [type, () => model.value.bullets.length],
       () => {
         if (rootEl.value) emit('paginationRender', rootEl.value);
       },

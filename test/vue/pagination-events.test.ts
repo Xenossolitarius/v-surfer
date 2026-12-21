@@ -86,6 +86,24 @@ describe('pagination update + structural re-render', () => {
     wrapper.unmount();
     host.dispose();
   });
+
+  it('does NOT re-fire paginationRender when only the active slide changes', async () => {
+    const { host, doMount } = setup({}, 5);
+    const wrapper = doMount();
+    await flushPromises();
+    const renders: unknown[] = [];
+    const updates: unknown[] = [];
+    host.on('paginationRender', (el) => renders.push(el));
+    host.on('paginationUpdate', (el) => updates.push(el));
+    host.goTo(2);
+    await flushPromises();
+    host.goTo(3);
+    await flushPromises();
+    expect(updates.length).toBeGreaterThan(0); // the bullets did re-render (active moved)
+    expect(renders).toEqual([]); // ...but nothing structural changed
+    wrapper.unmount();
+    host.dispose();
+  });
 });
 
 describe('pagination hideOnClick + show/hide', () => {
