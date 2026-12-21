@@ -27,8 +27,8 @@ export function resolveSlideTo(index: number, ctx: SlideCtx): SlideTarget {
   const translate = snapGrid[snapIndex] === 0 ? 0 : -snapGrid[snapIndex];
 
   if (params.normalizeSlideIndex) {
+    const normalizedTranslate = -Math.floor(translate * 100);
     for (let i = 0; i < slidesGrid.length; i += 1) {
-      const normalizedTranslate = -Math.floor(translate * 100);
       const normalizedGrid = Math.floor(slidesGrid[i] * 100);
       const normalizedGridNext = Math.floor(slidesGrid[i + 1] * 100);
       if (typeof slidesGrid[i + 1] !== 'undefined') {

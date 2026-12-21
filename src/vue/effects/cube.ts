@@ -136,6 +136,15 @@ const KitEffectCube = defineComponent({
 
       let wrapperRotate = 0;
 
+      // The shadow class names depend only on the axis, so build them once per apply.
+      const isHorizontal = ctx.axis === 'horizontal';
+      const beforeDir = isHorizontal ? 'left' : 'top';
+      const afterDir = isHorizontal ? 'right' : 'bottom';
+      const beforeClass = `v-surfer-slide-shadow-cube v-surfer-slide-shadow-${beforeDir}`;
+      const afterClass = `v-surfer-slide-shadow-cube v-surfer-slide-shadow-${afterDir}`;
+      const beforeClasses = beforeClass.split(' ');
+      const afterClasses = afterClass.split(' ');
+
       // Per-slide: face transform + slide shadows
       for (let i = 0; i < slideEls.length; i++) {
         const el = slideEls[i];
@@ -157,18 +166,12 @@ const KitEffectCube = defineComponent({
         }
 
         if (params.slideShadows) {
-          const isHorizontal = ctx.axis === 'horizontal';
           const { beforeOpacity, afterOpacity } = cubeSlideShadowOpacity(slide.progress);
-
-          const beforeDir = isHorizontal ? 'left' : 'top';
-          const afterDir = isHorizontal ? 'right' : 'bottom';
-          const beforeClass = `v-surfer-slide-shadow-cube v-surfer-slide-shadow-${beforeDir}`;
-          const afterClass = `v-surfer-slide-shadow-cube v-surfer-slide-shadow-${afterDir}`;
 
           // Remove stale shadows not in the current spec set
           el.querySelectorAll('[class*="v-surfer-slide-shadow"]').forEach((child) => {
-            const inBefore = beforeClass.split(' ').every((c) => child.classList.contains(c));
-            const inAfter = afterClass.split(' ').every((c) => child.classList.contains(c));
+            const inBefore = beforeClasses.every((c) => child.classList.contains(c));
+            const inAfter = afterClasses.every((c) => child.classList.contains(c));
             if (!inBefore && !inAfter) child.remove();
           });
 
@@ -196,7 +199,6 @@ const KitEffectCube = defineComponent({
 
       // Cube shadow element
       if (params.shadow && wrapperEl && containerEl) {
-        const isHorizontal = ctx.axis === 'horizontal';
         // horizontal: shadow is child of wrapper; vertical: child of container
         const shadowParent = isHorizontal ? wrapperEl : containerEl;
 

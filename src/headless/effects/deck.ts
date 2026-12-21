@@ -89,7 +89,9 @@ export function deckSlideStyle(
   const isHorizontal = ctx.axis === 'horizontal';
   const slideCount = ctx.state.slides.length;
   const limit = deckLimit(params.limit, slideCount);
-  const step = deckStep(slide.progress, slideCount, limit);
+  // Unpinned step, kept for `seamAngle` below; `step` is the same value pinned by deckStep.
+  const ringed = ringStep(slide.progress, slideCount);
+  const step = Math.max(-limit, Math.min(limit, ringed));
   const depth = Math.abs(step);
 
   // Pull the card from its flow position onto the centre of the window. cssMode keeps the
@@ -102,14 +104,12 @@ export function deckSlideStyle(
   const spread = `calc(${fix3(lead)}px + (${length(params.spread)} * ${fan}))`;
   const across = fix3(-params.depth * depth);
 
-  const segments = [
-    isHorizontal
-      ? `translate3d(${spread}, 0px, ${across}px)`
-      : `translate3d(0px, ${spread}, ${across}px)`,
-  ];
+  let transform = isHorizontal
+    ? `translate3d(${spread}, 0px, ${across}px)`
+    : `translate3d(0px, ${spread}, ${across}px)`;
   // Both drop out entirely when unused, so a plain deck emits nothing but the fan.
   const scale = fix3(1 - (1 - params.scale) * depth);
-  if (scale !== 1) segments.push(`scale(${scale})`);
+  if (scale !== 1) transform += ` scale(${scale})`;
 
   // Paint by depth, so the front card covers its neighbours and they cover the ones behind.
   // While a move is in flight the arriving card gives up the top of the stack and travels
@@ -119,11 +119,11 @@ export function deckSlideStyle(
   const zIndex = arriving ? 0 : Math.max(1, slideCount - depth);
 
   return {
-    transform: segments.join(' '),
+    transform,
     // Where this card sits on the ring, so the runner can spot the wrap and not animate a
     // card the whole way across the fan when it changes sides. Taken UNPINNED, or a card
     // held at the stack's back edge would look like it never moved. See SlideStyle.seamAngle.
-    seamAngle: fix3(ringAngle(ringStep(slide.progress, slideCount), slideCount)),
+    seamAngle: fix3(ringAngle(ringed, slideCount)),
     opacity: params.opacity >= 1 ? 1 : fix3(1 - (1 - params.opacity) * (depth / limit)),
     zIndex,
   };

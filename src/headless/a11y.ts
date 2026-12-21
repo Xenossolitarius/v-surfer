@@ -6,14 +6,17 @@ export interface A11yMessageVars {
   slidesLength: number;
 }
 
+const INDEX_TOKEN = /\{\{index\}\}/;
+const SLIDES_LENGTH_TOKEN = /\{\{slidesLength\}\}/;
+
 /**
  * Substitute `{{index}}` and `{{slidesLength}}` in a message template. Uses
  * non-global `.replace` (first occurrence only), matching a11y.ts.
  */
 export function formatA11yMessage(template: string, vars: A11yMessageVars): string {
   return template
-    .replace(/\{\{index\}\}/, String(vars.index))
-    .replace(/\{\{slidesLength\}\}/, String(vars.slidesLength));
+    .replace(INDEX_TOKEN, String(vars.index))
+    .replace(SLIDES_LENGTH_TOKEN, String(vars.slidesLength));
 }
 
 export interface A11yEdges {

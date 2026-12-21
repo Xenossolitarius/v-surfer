@@ -188,8 +188,8 @@ export function drumSlideStyle(
   const isHorizontal = ctx.axis === 'horizontal';
   const slideCount = ctx.state.slides.length;
   const rotate = drumRotate(params.rotate, slideCount);
-  const radius =
-    params.radius === 'auto' ? drumRadius(drumPitch(ctx.state), rotate) : params.radius;
+  const pitch = drumPitch(ctx.state);
+  const radius = params.radius === 'auto' ? drumRadius(pitch, rotate) : params.radius;
   const angle = drumAngle(slide.progress, rotate, slideCount);
 
   // Pull the face from its flow position onto the drum axis. cssMode keeps the wrapper
@@ -210,31 +210,34 @@ export function drumSlideStyle(
   // the drum lifts and the back drops (sideways, for a vertical slider). Applying it before
   // the hub shift pivots the lean on the centred face, which therefore stays where it is
   // while the rest of the drum swings around it. No lean, no extra segments.
-  const lean = isHorizontal
-    ? `rotateX(${fix3(rotateFix(params.tilt))}deg)`
-    : `rotateY(${fix3(rotateFix(params.tilt))}deg)`;
+  const lean = params.tilt
+    ? isHorizontal
+      ? `rotateX(${fix3(rotateFix(params.tilt))}deg)`
+      : `rotateY(${fix3(rotateFix(params.tilt))}deg)`
+    : '';
 
   // Centre first, then shrink, then lean, then roll to this face's place on the drum. The
   // fit scale sits INSIDE the centring translate so it shrinks the barrel without dragging
   // the front face off centre — and both it and the lean drop out entirely when unused, so
   // an upright drum emits exactly what it always did.
-  const scale = fix3(
-    drumFitScale(params.tilt, params.overflow, {
-      crossSize: ctx.crossSize,
-      radius,
-      // The pitch, not this slide's own size: every face has to share one scale or the
-      // drum stops being a drum.
-      faceSize: drumPitch(ctx.state),
-      perspective: ctx.perspective,
-    }),
-  );
-  const segments = [
-    `translate3d(${fix3(tx)}px, ${fix3(ty)}px, ${params.tilt ? '0px' : `${fix3(-radius)}px`})`,
-  ];
-  if (scale !== 1) segments.push(`scale3d(${scale}, ${scale}, ${scale})`);
-  if (params.tilt) segments.push(lean, `translateZ(${fix3(-radius)}px)`);
-  segments.push(rotation, `translateZ(${fix3(radius)}px)`);
-  const transform = segments.join(' ');
+  // drumFitScale answers 1 for an upright or non-'fit' drum, so skip building its geometry then.
+  const scale =
+    params.tilt && params.overflow === 'fit'
+      ? fix3(
+          drumFitScale(params.tilt, params.overflow, {
+            crossSize: ctx.crossSize,
+            radius,
+            // The pitch, not this slide's own size: every face has to share one scale or the
+            // drum stops being a drum.
+            faceSize: pitch,
+            perspective: ctx.perspective,
+          }),
+        )
+      : 1;
+  let transform = `translate3d(${fix3(tx)}px, ${fix3(ty)}px, ${params.tilt ? '0px' : `${fix3(-radius)}px`})`;
+  if (scale !== 1) transform += ` scale3d(${scale}, ${scale}, ${scale})`;
+  if (params.tilt) transform += ` ${lean} translateZ(${fix3(-radius)}px)`;
+  transform += ` ${rotation} translateZ(${fix3(radius)}px)`;
 
   const cos = Math.cos(angle * DEG);
   // The quarter turn itself, by angle rather than by `cos <= 0`: cos flips sign exactly

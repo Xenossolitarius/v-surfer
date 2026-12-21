@@ -107,6 +107,9 @@ function crossedSeam(from: number, to: number): boolean {
   );
 }
 
+const CAPITALS = /[A-Z]/g;
+const kebabChar = (c: string): string => `-${c.toLowerCase()}`;
+
 export function readPerspective(el: HTMLElement | null): number {
   if (!el || typeof getComputedStyle !== 'function') return KIT_PERSPECTIVE;
   const raw = getComputedStyle(el).perspective;
@@ -305,14 +308,18 @@ export function defineEffectModule<P extends object>(
           if (descriptor.shadows) {
             const specs = descriptor.shadows(slide, ctx, params);
 
-            // Remove shadow children not in the current spec list
-            el.querySelectorAll('[class*="v-surfer-slide-shadow"]').forEach((child) => {
-              const matchesASpec = specs.some((spec) => {
-                const classes = spec.className.split(' ').filter(Boolean);
-                return classes.every((c) => child.classList.contains(c));
+            // Remove shadow children not in the current spec list. The spec class lists
+            // are split once per slide, not once per child per spec.
+            const children = el.querySelectorAll('[class*="v-surfer-slide-shadow"]');
+            if (children.length > 0) {
+              const specClasses = specs.map((spec) => spec.className.split(' ').filter(Boolean));
+              children.forEach((child) => {
+                const matchesASpec = specClasses.some((classes) =>
+                  classes.every((c) => child.classList.contains(c)),
+                );
+                if (!matchesASpec) child.remove();
               });
-              if (!matchesASpec) child.remove();
-            });
+            }
 
             // Ensure each spec shadow exists with correct opacity
             for (const spec of specs) {
@@ -320,11 +327,7 @@ export function defineEffectModule<P extends object>(
               put(shadowEl, 'opacity', String(spec.opacity));
               if (spec.style) {
                 for (const [prop, value] of Object.entries(spec.style)) {
-                  putCustom(
-                    shadowEl,
-                    prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`),
-                    value,
-                  );
+                  putCustom(shadowEl, prop.replace(CAPITALS, kebabChar), value);
                 }
               }
               put(shadowEl, 'transitionDuration', durationMs);

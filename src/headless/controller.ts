@@ -15,37 +15,30 @@ export interface LinearSpline {
  * to handle that, and so does `controlledTranslate` below.
  */
 export function createLinearSpline(x: number[], y: number[]): LinearSpline {
-  const binarySearch = (() => {
-    let maxIndex: number;
-    let minIndex: number;
-    let guess: number;
-    return (array: number[], val: number): number => {
-      minIndex = -1;
-      maxIndex = array.length;
-      // (maxIndex + minIndex) is always >= 0 here, so Math.floor(.../2) === frozen's `>> 1`.
-      while (maxIndex - minIndex > 1) {
-        guess = Math.floor((maxIndex + minIndex) / 2);
-        if (array[guess] <= val) {
-          minIndex = guess;
-        } else {
-          maxIndex = guess;
-        }
-      }
-      return maxIndex;
-    };
-  })();
-
-  let i1: number;
-  let i3: number;
-
   return {
     interpolate(x2: number): number {
-      if (!x2) return 0;
-      i3 = binarySearch(x, x2);
-      i1 = i3 - 1;
-      return ((x2 - x[i1]) * (y[i3] - y[i1])) / (x[i3] - x[i1]) + y[i1];
+      return interpolateSpline(x, y, x2);
     },
   };
+}
+
+/** The spline's maths without the object: the per-frame controller path calls this directly. */
+function interpolateSpline(x: number[], y: number[], x2: number): number {
+  if (!x2) return 0;
+  let minIndex = -1;
+  let maxIndex = x.length;
+  // (maxIndex + minIndex) is always >= 0 here, so Math.floor(.../2) === frozen's `>> 1`.
+  while (maxIndex - minIndex > 1) {
+    const guess = Math.floor((maxIndex + minIndex) / 2);
+    if (x[guess] <= x2) {
+      minIndex = guess;
+    } else {
+      maxIndex = guess;
+    }
+  }
+  const i3 = maxIndex;
+  const i1 = i3 - 1;
+  return ((x2 - x[i1]) * (y[i3] - y[i1])) / (x[i3] - x[i1]) + y[i1];
 }
 
 export interface ControlledTranslateInput {
@@ -72,8 +65,7 @@ export function controlledTranslate(input: ControlledTranslateInput): number {
   if (by === 'slide') {
     const xGrid = loop ? master.slidesGrid : master.snapGrid;
     const yGrid = loop ? slave.slidesGrid : slave.snapGrid;
-    const spline = createLinearSpline(xGrid, yGrid);
-    controlled = -spline.interpolate(-t);
+    controlled = -interpolateSpline(xGrid, yGrid, -t);
   }
 
   if (!controlled || by === 'container') {
@@ -138,6 +130,16 @@ export function linkControllers(edges: ControllerEdge[]): ControllerLink {
   for (const master of masters) {
     const outgoing = edges.filter((e) => e.from === master);
     let lastTranslate = master.state.translate;
+    // Scratch input, rewritten per edge per frame. It never escapes: `controlledTranslate`
+    // reads it synchronously, and `applying` stops this callback re-entering mid-write.
+    const scratch: ControlledTranslateInput = {
+      by: 'slide',
+      inverse: false,
+      loop: false,
+      rtl: false,
+      master: { translate: 0, snapGrid: [], slidesGrid: [] },
+      slave: { snapGrid: [], slidesGrid: [] },
+    };
     const unsub = master.subscribe((state) => {
       const changed = state.translate !== lastTranslate;
       lastTranslate = state.translate;
@@ -145,21 +147,16 @@ export function linkControllers(edges: ControllerEdge[]): ControllerLink {
       applying = true;
       try {
         for (const edge of outgoing) {
-          const t = controlledTranslate({
-            by: edge.by ?? 'slide',
-            inverse: edge.inverse ?? false,
-            loop: edge.loop ?? false,
-            rtl: edge.rtl ?? false,
-            master: {
-              translate: state.translate,
-              snapGrid: state.snapGrid,
-              slidesGrid: state.slidesGrid,
-            },
-            slave: {
-              snapGrid: edge.to.state.snapGrid,
-              slidesGrid: edge.to.state.slidesGrid,
-            },
-          });
+          scratch.by = edge.by ?? 'slide';
+          scratch.inverse = edge.inverse ?? false;
+          scratch.loop = edge.loop ?? false;
+          scratch.rtl = edge.rtl ?? false;
+          scratch.master.translate = state.translate;
+          scratch.master.snapGrid = state.snapGrid;
+          scratch.master.slidesGrid = state.slidesGrid;
+          scratch.slave.snapGrid = edge.to.state.snapGrid;
+          scratch.slave.slidesGrid = edge.to.state.slidesGrid;
+          const t = controlledTranslate(scratch);
           edge.to.setTranslate(t, { speed: state.transitionDuration });
         }
       } finally {

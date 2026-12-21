@@ -134,15 +134,15 @@ const SurferA11y = defineComponent({
       // Decorate slides using host.slideEls (parallel to rendered slides in layout order).
       const slideEls = host.slideEls.value;
       const renderedSlides = s.slides;
+      const role = slideRole();
+      const ird = itemRoleDescriptionMessage();
+      const labelTpl = slideLabelMessage();
       slideEls.forEach((slideEl, pos) => {
         if (!slideEl) return;
         const cs = renderedSlides[pos];
         if (!cs) return;
-        const role = slideRole();
         if (role) slideEl.setAttribute('role', role);
-        const ird = itemRoleDescriptionMessage();
         if (ird) slideEl.setAttribute('aria-roledescription', ird);
-        const labelTpl = slideLabelMessage();
         if (labelTpl) {
           slideEl.setAttribute(
             'aria-label',
@@ -152,9 +152,9 @@ const SurferA11y = defineComponent({
       });
 
       // Navigation role + aria-label — always applied regardless of loop/rewind.
+      const prevBtn = container?.querySelector<HTMLElement>('.v-surfer-button-prev') ?? null;
+      const nextBtn = container?.querySelector<HTMLElement>('.v-surfer-button-next') ?? null;
       if (container) {
-        const prevBtn = container.querySelector<HTMLElement>('.v-surfer-button-prev');
-        const nextBtn = container.querySelector<HTMLElement>('.v-surfer-button-next');
         if (prevBtn) {
           prevBtn.setAttribute('role', 'button');
           prevBtn.setAttribute('aria-label', prevSlideMessage());
@@ -169,8 +169,6 @@ const SurferA11y = defineComponent({
       const layout = s.layout;
       if (!layout.loop && !layout.rewind) {
         if (container) {
-          const prev = container.querySelector<HTMLElement>('.v-surfer-button-prev');
-          const next = container.querySelector<HTMLElement>('.v-surfer-button-next');
           const toggleDisabled = (el: HTMLElement, disabled: boolean): void => {
             if (disabled) {
               el.setAttribute('aria-disabled', 'true');
@@ -180,18 +178,19 @@ const SurferA11y = defineComponent({
               el.setAttribute('tabIndex', '0');
             }
           };
-          if (prev) toggleDisabled(prev, s.isBeginning);
-          if (next) toggleDisabled(next, s.isEnd);
+          if (prevBtn) toggleDisabled(prevBtn, s.isBeginning);
+          if (nextBtn) toggleDisabled(nextBtn, s.isEnd);
         }
       }
 
       if (container && clickable()) {
         const bullets = container.querySelectorAll<HTMLElement>('.v-surfer-pagination-bullet');
+        const bulletMessage = paginationBulletMessage();
         bullets.forEach((bullet, i) => {
           bullet.setAttribute('role', 'button');
           bullet.setAttribute(
             'aria-label',
-            formatA11yMessage(paginationBulletMessage(), { index: i + 1, slidesLength }),
+            formatA11yMessage(bulletMessage, { index: i + 1, slidesLength }),
           );
           if (bullet.classList.contains('v-surfer-pagination-bullet-active')) {
             bullet.setAttribute('aria-current', 'true');

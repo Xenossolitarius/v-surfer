@@ -186,6 +186,8 @@ export function defineSurferModule<
 
 // oxlint-disable-next-line typescript/no-explicit-any -- module-list element types are heterogeneous; the public API re-narrows via the mapped types below.
 type ModuleList = readonly ModuleDef<string, any, any, any>[];
+// A host built without modules loops over this, not a fresh array.
+const NO_MODULES: ModuleList = [];
 type ConfigOf<D> = D extends ModuleDef<string, infer C, unknown, object> ? C : never;
 type ApiOf<D> = D extends ModuleDef<string, object, infer A, object> ? A : never;
 type EventsOf<D> = D extends ModuleDef<string, object, unknown, infer E> ? E : never;
@@ -249,9 +251,10 @@ export function useSurferHost<const M extends ModuleList = []>(
   const { modules: moduleList, config: configInput, ...engineParams } = opts;
   // Resolve the (possibly reactive) param entries to plain values. Keys whose
   // resolved value is undefined are omitted so engine defaults apply.
+  const paramKeys = Object.keys(engineParams);
   const resolveBase = (): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
-    for (const key of Object.keys(engineParams)) {
+    for (const key of paramKeys) {
       const v = toValue((engineParams as Record<string, MaybeRefOrGetter<unknown>>)[key]);
       if (v !== undefined) out[key] = v;
     }
@@ -279,9 +282,10 @@ export function createHost<const M extends ModuleList = []>(
   const enabled = shallowRef(true);
   const reducedMotion = shallowRef(false);
 
-  // paramOverrides are merged LAST so they take precedence over base params.
+  // paramOverrides are merged LAST so they take precedence over base params. resolveBase
+  // (both of its callers) returns a fresh object each call, so the overrides go onto it.
   const resolveParams = (): GroupedParamsInput =>
-    ({ ...resolveBase(), ...paramOverrides.value }) as GroupedParamsInput;
+    Object.assign(resolveBase(), paramOverrides.value) as GroupedParamsInput;
 
   // The host event bus: one synchronous string-keyed channel. Every emitter (engine bridge,
   // coreEmit, each module's ScopedEmit) calls busEmit; on() subscribers filter by name.
@@ -451,7 +455,7 @@ export function createHost<const M extends ModuleList = []>(
       modules,
       dispose: () => scope.stop(),
     };
-    for (const m of moduleList ?? []) {
+    for (const m of moduleList ?? NO_MODULES) {
       config[m.key] = { ...(configInput as Record<string, object> | undefined)?.[m.key] };
       if (m.setup) {
         modules[m.key] = m.setup({

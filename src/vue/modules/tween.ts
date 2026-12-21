@@ -158,14 +158,16 @@ const SurferTween = defineComponent({
 
     // A move the engine has just committed: it holds the destination, `animating` and the
     // duration, so there is nothing to resolve — only a curve to walk it back along.
+    // Four sources, compared one by one, so a snapshot that changes none of them (most of a
+    // drag: progress, flags) does not run the callback. One getter returning a fresh array
+    // would differ on every snapshot.
     watch(
-      () =>
-        [
-          host.state.value.animating,
-          host.state.value.transitionDuration,
-          host.state.value.translate,
-          host.state.value.activeIndex,
-        ] as const,
+      [
+        () => host.state.value.animating,
+        () => host.state.value.transitionDuration,
+        () => host.state.value.translate,
+        () => host.state.value.activeIndex,
+      ],
       ([animating, duration, translate, activeIndex]) => {
         // duration 0 is either a drag, a jump, or one of this tween's own frames.
         if (!api.enabled || !animating || duration <= 0) return;

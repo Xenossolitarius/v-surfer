@@ -153,14 +153,15 @@ export function gestureMove(
   }
 
   if (params.freeMode) {
+    const verticalAxis = params.direction === 'vertical';
     if (state.velocities.length === 0) {
       state.velocities.push({
-        position: axisCoord({ x: state.startX, y: state.startY }, params.direction),
+        position: verticalAxis ? state.startY : state.startX,
         time: state.touchStartTime,
       });
     }
     state.velocities.push({
-      position: axisCoord({ x: state.currentX, y: state.currentY }, params.direction),
+      position: verticalAxis ? state.currentY : state.currentX,
       time: sample.time,
     });
   }
@@ -196,11 +197,10 @@ export function gestureMove(
   }
   if (!state.startMoving) return null;
 
-  let diff = axisCoord({ x: diffX, y: diffY }, params.direction);
-  let touchesDiff = axisCoord(
-    { x: state.currentX - state.previousX, y: state.currentY - state.previousY },
-    params.direction,
-  );
+  let diff = horizontal ? diffX : diffY;
+  let touchesDiff = horizontal
+    ? state.currentX - state.previousX
+    : state.currentY - state.previousY;
   // oneWayMovement (port of onTouchMove.ts:177-180): collapse the drag to a single
   // forward direction regardless of pointer direction. Applied before state.diff is
   // captured and before the touchRatio multiply / rtl flip, exactly as the oracle does.

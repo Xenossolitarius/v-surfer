@@ -121,23 +121,27 @@ export function createEngine<T>(
     // In centered mode the wrapper starts pushed right so slide 0 centers; that
     // origin (minTranslate) shifts every slide's progress. Zero when not centered.
     const centeredOrigin = params.centeredSlides ? minTranslate(snapGrid) : 0;
+    const { spaceBetween } = params;
+    // One scratch input for every slide: computeSlideFlags destructures it synchronously
+    // and never retains it.
+    const flagsInput = { index: 0, offset: 0, size: 0, translate, containerSize, activeIndex };
     const computedSlides = loopOrder.map((realIdx, pos) => {
       const offset = offsetsGrid[pos] ?? 0;
       const size = slidesSizesGrid[pos] ?? 0;
-      const denom = size + params.spaceBetween;
-      const flags = computeSlideFlags({
-        index: pos,
-        offset,
-        size,
-        translate,
-        containerSize,
-        activeIndex,
-      });
+      const denom = size + spaceBetween;
+      flagsInput.index = pos;
+      flagsInput.offset = offset;
+      flagsInput.size = size;
+      const flags = computeSlideFlags(flagsInput);
       return {
         data: slides[realIdx]!.data,
         index: pos,
         realIndex: realIdx,
-        ...flags,
+        isActive: flags.isActive,
+        isPrev: flags.isPrev,
+        isNext: flags.isNext,
+        isVisible: flags.isVisible,
+        isFullyVisible: flags.isFullyVisible,
         size,
         offset,
         progress: denom === 0 ? 0 : (-translate + centeredOrigin - offset) / denom,

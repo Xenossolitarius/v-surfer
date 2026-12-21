@@ -119,6 +119,14 @@ function holdsComponent(content: unknown): boolean {
   return holdsComponent(content.children);
 }
 
+// What an absent named slot contributes. Only ever spread or measured, never handed to Vue.
+const NO_VNODES: VNode[] = [];
+
+/** The wrapper's children: the slides themselves when neither named slot has content. */
+function wrapperChildren(start: VNode[], slides: VNode[], end: VNode[]): VNodeArrayChildren {
+  return start.length === 0 && end.length === 0 ? slides : [...start, ...slides, ...end];
+}
+
 /** One on() per core event name: for a :host that useSurferHost did not build. */
 function onEachCoreEvent(
   host: ModuleHost,
@@ -432,8 +440,20 @@ const Surfer = defineComponent({
     // setSlides commits -> re-render -> onUpdated -> push -> ...
     let lastData: unknown[] = [];
     const pushSlides = (): void => {
-      const data = harvested.value.map((it) => it.data);
-      if (data.length === lastData.length && data.every((d, i) => d === lastData[i])) return;
+      const items = harvested.value;
+      // The unchanged set is the usual case (every re-render ends here): settle it without
+      // building the data array.
+      if (items.length === lastData.length) {
+        let same = true;
+        for (let i = 0; i < items.length; i += 1) {
+          if (items[i]!.data !== lastData[i]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) return;
+      }
+      const data = items.map((it) => it.data);
       lastData = data;
       engine.setSlides(data.map((d) => ({ data: d })));
     };
@@ -1082,7 +1102,10 @@ const Surfer = defineComponent({
       // (drawnState) and the live slide (useSurferSlide()). Not on the server, where nothing
       // scrolls, nor outside css mode, where every snapshot draws: the flags stay plain there.
       const liveFlags = cssMode && !ssr;
-      const newEls: (HTMLElement | null)[] = Array.from({ length: rendered.length }, () => null);
+      // Only the client's slide refs write into it (and the microtask below reads it).
+      const newEls: (HTMLElement | null)[] = ssr
+        ? []
+        : Array.from<HTMLElement | null>({ length: rendered.length }).fill(null);
       if (!ssr) {
         queueMicrotask(() => {
           slideEls.value = newEls.slice(0, rendered.length);
@@ -1125,15 +1148,39 @@ const Surfer = defineComponent({
         lastStyle = style;
         return style;
       };
+      // The same lookup keyed by the grid's number, so a slide of the previous one's size
+      // never builds its `${px}px` string just to compare it.
+      let lastPx: number | undefined;
+      let pxStyle: Record<string, string | number | undefined> | undefined;
+      const layoutStyleOfPx = (
+        px: number | undefined,
+      ): Record<string, string | number | undefined> => {
+        if (pxStyle !== undefined && px === lastPx) return pxStyle;
+        lastPx = px;
+        pxStyle = layoutStyle(px ? `${px}px` : undefined);
+        return pxStyle;
+      };
       // For slidesPerView:'auto' every slide's style is identical, so they all share one.
       const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
       // The `isNear` span, worked out on the first slide that has a slot to hand it to.
       let near: NearWindow | undefined;
       // Classes contributed through host.moduleClasses (Thumbs marks a thumbs surfer this way).
       // Usually none: then this is one empty-object read per render and no per-slide work.
-      const contributed = Object.values(host.moduleClasses.value);
+      const contributed = host.moduleClasses.value;
       const slideExtras: ReadonlyMap<number, string>[] = [];
-      for (const c of contributed) if (c.slides) slideExtras.push(c.slides);
+      // The container's classes, in render order. Both builders return a fresh array, so
+      // this one is ours to push onto.
+      const containerClass = surferContainerClassNames(s);
+      if (reducedMotionActive.value) containerClass.push('v-surfer-reduced-motion');
+      if (dragging.value) containerClass.push('v-surfer-dragging');
+      if (animatingNow.value) containerClass.push('v-surfer-animating');
+      if (noHoverActive.value) containerClass.push('v-surfer-no-hover');
+      for (const cls of effectClasses.value) containerClass.push(cls);
+      for (const key in contributed) {
+        const c = contributed[key]!;
+        if (c.slides) slideExtras.push(c.slides);
+        if (c.container) for (const cls of c.container) containerClass.push(cls);
+      }
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
@@ -1151,23 +1198,39 @@ const Surfer = defineComponent({
       // around the slides). Invoked here in render so Vue tracks their reactive deps.
       const namedSlot = (name: string): VNode[] => {
         const fn = slots[name as keyof typeof slots];
-        return fn ? (fn() as VNode[]) : [];
+        return fn ? (fn() as VNode[]) : NO_VNODES;
       };
+
+      // The wrapper's style outside css mode, keys in the order they are emitted.
+      let flowStyle: Record<string, string> | undefined;
+      if (!cssMode) {
+        flowStyle = {
+          display: 'flex',
+          flexDirection: vertical ? 'column' : 'row',
+          [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
+        };
+        if (!virtualTranslate.value) {
+          flowStyle.transform = `translate3d(${tx}px, ${ty}px, 0px)`;
+          // Frame-driven: each position IS the animation, so a CSS
+          // duration would interpolate between frames and lag behind.
+          flowStyle.transitionDuration = transitionOwner.value
+            ? '0ms'
+            : `${s.transitionDuration}ms`;
+          // Only when asked for: an empty value would serialize as a bare
+          // `transition-timing-function:;` into every SSR payload, and the
+          // curve belongs to the stylesheet until `easing` says otherwise.
+          if (s.transitionTimingFunction) {
+            flowStyle.transitionTimingFunction = s.transitionTimingFunction;
+          }
+        }
+      }
 
       return h(
         props.tag,
         {
           ref: containerEl,
           dir: props.rtl ? 'rtl' : undefined,
-          class: [
-            ...surferContainerClassNames(s),
-            ...(reducedMotionActive.value ? ['v-surfer-reduced-motion'] : []),
-            ...(dragging.value ? ['v-surfer-dragging'] : []),
-            ...(animatingNow.value ? ['v-surfer-animating'] : []),
-            ...(noHoverActive.value ? ['v-surfer-no-hover'] : []),
-            ...effectClasses.value,
-            ...contributed.flatMap((c) => c.container ?? []),
-          ],
+          class: containerClass,
           style: {
             // `clip`, not `hidden`: the wrapper's layout spans every slide, so a `hidden`
             // container is a scroll container. Focusing a control low in that strip (a nav
@@ -1208,31 +1271,11 @@ const Surfer = defineComponent({
                         }
                       : {}),
                   }
-                : {
-                    display: 'flex',
-                    flexDirection: vertical ? 'column' : 'row',
-                    [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
-                    ...(virtualTranslate.value
-                      ? {}
-                      : {
-                          transform: `translate3d(${tx}px, ${ty}px, 0px)`,
-                          // Frame-driven: each position IS the animation, so a CSS
-                          // duration would interpolate between frames and lag behind.
-                          transitionDuration: transitionOwner.value
-                            ? '0ms'
-                            : `${s.transitionDuration}ms`,
-                          // Only when asked for: an empty value would serialize as a bare
-                          // `transition-timing-function:;` into every SSR payload, and the
-                          // curve belongs to the stylesheet until `easing` says otherwise.
-                          ...(s.transitionTimingFunction
-                            ? { transitionTimingFunction: s.transitionTimingFunction }
-                            : {}),
-                        }),
-                  },
+                : flowStyle!,
             },
-            [
-              ...namedSlot('wrapper-start'),
-              ...rendered.map((cs, pos) => {
+            wrapperChildren(
+              namedSlot('wrapper-start'),
+              rendered.map((cs, pos) => {
                 const item = harvested.value[cs.realIndex];
                 // Shared per-slide attrs — identical whether the slide has content or not.
                 const slideClass = slideClassNames(cs);
@@ -1255,11 +1298,7 @@ const Surfer = defineComponent({
                   : (el: unknown) => {
                       newEls[pos] = (el as HTMLElement) ?? null;
                     };
-                const slideStyle =
-                  autoStyle ??
-                  layoutStyle(
-                    s.slidesSizesGrid[cs.index] ? `${s.slidesSizesGrid[cs.index]}px` : undefined,
-                  );
+                const slideStyle = autoStyle ?? layoutStyleOfPx(s.slidesSizesGrid[cs.index]);
 
                 // A slide with no <Item> render fn has no descendants to resolve a slide,
                 // so it stays a plain element — no ItemFlags allocation, no SlideRoot instance.
@@ -1355,8 +1394,8 @@ const Surfer = defineComponent({
                   default: content ? () => content : () => item.render!(flags),
                 });
               }),
-              ...namedSlot('wrapper-end'),
-            ],
+              namedSlot('wrapper-end'),
+            ),
           ),
           ...chrome,
           ...namedSlot('container-end'),

@@ -136,19 +136,18 @@ export function cylinderSlideStyle(
   // of it drops and the far side lifts (sideways, for a vertical slider). Applied BEFORE
   // the hub shift, so the lean pivots on the centred face: that face stays where it is
   // while the rest of the barrel swings around it.
-  const lean = isHorizontal
-    ? `rotateX(${fix3(rotateFix(params.tilt))}deg)`
-    : `rotateY(${fix3(rotateFix(params.tilt))}deg)`;
+  const lean = params.tilt
+    ? isHorizontal
+      ? `rotateX(${fix3(rotateFix(params.tilt))}deg)`
+      : `rotateY(${fix3(rotateFix(params.tilt))}deg)`
+    : '';
 
   // Centre the face, push the hub back by the radius so the front of the barrel sits in
   // the window's own plane, then roll out to this face's place on the surface. An upright
   // barrel emits neither the lean nor a second hub shift.
-  const segments = [
-    `translate3d(${fix3(tx)}px, ${fix3(ty)}px, ${params.tilt ? '0px' : `${fix3(-radius)}px`})`,
-  ];
-  if (params.tilt) segments.push(lean, `translateZ(${fix3(-radius)}px)`);
-  segments.push(rotation, `translateZ(${fix3(radius)}px)`);
-  const transform = segments.join(' ');
+  let transform = `translate3d(${fix3(tx)}px, ${fix3(ty)}px, ${params.tilt ? '0px' : `${fix3(-radius)}px`})`;
+  if (params.tilt) transform += ` ${lean} translateZ(${fix3(-radius)}px)`;
+  transform += ` ${rotation} translateZ(${fix3(radius)}px)`;
 
   // At the quarter turn a face is edge-on. Decided by angle rather than by the sign of its
   // cosine: cos flips exactly there, so a float's last bit would otherwise decide whether
