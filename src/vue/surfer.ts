@@ -1369,7 +1369,6 @@ const Surfer = defineComponent({
                 // element.
                 const slideProps = {
                   key: cs.realIndex,
-                  flags,
                   class: slideClass,
                   'data-v-surfer-slide-index': slideDataIndex,
                 };
@@ -1384,6 +1383,7 @@ const Surfer = defineComponent({
                 // with its identity intact, where a fall-through style would be rebuilt by
                 // mergeProps on every render (see SlideRootData.layout).
                 merged[SLIDE_DATA] = {
+                  flags,
                   ref: slideRef,
                   tag: item.tag ?? 'div',
                   layout: slideStyle,
