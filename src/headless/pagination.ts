@@ -19,25 +19,10 @@ export interface PaginationModel {
   locked: boolean;
 }
 
-/** The snapGrid index nearest the current `-translate` (the active snap / `snapIndex`). */
-export function snapIndexFromTranslate(translate: number, snapGrid: number[]): number {
-  const target = -translate;
-  let best = 0;
-  let bestDist = Infinity;
-  for (let i = 0; i < snapGrid.length; i += 1) {
-    const dist = Math.abs(snapGrid[i] - target);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = i;
-    }
-  }
-  return best;
-}
-
 /**
  * Port of the current/total derivation in `src/modules/pagination/pagination.ts:121-147`.
  * total: loop → ceil(slidesLength/slidesPerGroup); else snapGrid.length.
- * current: loop → floor(realIndex/slidesPerGroup); else snapIndex (nearest snap to -translate;
+ * current: loop → floor(realIndex/slidesPerGroup); else the state's snapIndex (the nearest snap;
  *   equals activeIndex when slidesPerGroup === 1). Clamped to [0, total-1].
  */
 export function paginationModel(
@@ -50,7 +35,7 @@ export function paginationModel(
     : state.snapGrid.length;
   const rawCurrent = params.loop
     ? Math.floor(state.realIndex / params.slidesPerGroup)
-    : snapIndexFromTranslate(state.translate, state.snapGrid);
+    : state.snapIndex;
   const current = Math.min(Math.max(rawCurrent, 0), Math.max(total - 1, 0));
   return {
     type: params.type,

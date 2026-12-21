@@ -310,7 +310,7 @@ export function createEngine<T>(
       animating,
       allowClick,
       startTranslate,
-      snapIndex: snapIndexOf(snapGrid, snapshotTranslate),
+      snapIndex: snapIndexOf(snapGrid, translate), // the engine's own translate: rtl mirrors only the snapshot's
       swipeDirection: gesture.swipeDirection,
       touches: {
         startX: gesture.startX,

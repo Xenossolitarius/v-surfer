@@ -417,4 +417,13 @@ Client (`client-ab.mjs`, 4 passes, ms, min of per-pass medians):
 | fxDrum | 68.1 | 45.3 (−33.5%) | 45.2 (−33.6%) |
 | fxCylinder | 291.5 | 277.2 (−4.9%) | 283.1 (−2.9%) |
 
-Still deferred: row 17 (skip unchanged slides: drag −66% further, a semantics decision), mount forced layout (`axisSize`, needs CSS-sized server markup), row 3 (17 host computeds, pays with hundreds of `<Surfer>` per page).
+Rejected: row 17 (skip unchanged slides: drag −66% further), a semantics change; not shipped (decided 2026-12-21). Still deferred: mount forced layout (`axisSize`, needs CSS-sized server markup), row 3 (17 host computeds, pays with hundreds of `<Surfer>` per page).
+
+## Checks after v1.12.0 (2026-12-21)
+
+Same harness as the status section. SSR `many` also on `ssr-gc.mjs`: 60 samples per process, each after a forced full GC, 8 alternating processes per variant. The plain `ab.mjs` read +25–31% on `many` for v1.12.1 with equal minimums (4.52 vs 4.57 ms) and a ±38–87% spread: a major GC landing in one build's samples, gone once GC was controlled.
+
+| change | SSR lobby / lobbyJs / long | SSR many (GC controlled) | client, 15 scenarios | own path | verdict |
+| --- | --- | --- | --- | --- | --- |
+| v1.12.1 loop far-jump fix (vs published 1.12.0) | −0.9% / +1.1% / −0.5%, HTML identical | 6.32 → 6.04 ms (min 5.83 → 5.77) | all within ±2.5% | `slideToLoop` sweep, 12 `'auto'` slides: 0.254 → 0.271 ms per 288 calls (+6.7%, ≈60 ns a call, the view check); 12 numeric / 200 / 2000 `'auto'` slides within ±1%; 1000 engines created within noise | keep: once per click, not per frame |
+| rtl `snapIndex` fix (vs published 1.12.1) | +1.1% / −0.9% / +0.7%, HTML identical | 6.33 → 6.27 ms (min 5.88 → 5.91) | all within ±2.4% | `snapIndexChange` compares the snapshot's `snapIndex` instead of scanning the snap grid twice per commit; build 538 B smaller | keep |

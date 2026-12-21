@@ -6,6 +6,7 @@ import type { EngineState } from '../../src/headless/types';
 function st(over: Partial<EngineState<unknown>> = {}): EngineState<unknown> {
   return {
     translate: 0,
+    snapIndex: 0,
     transitionDuration: 0,
     activeIndex: 0,
     realIndex: 0,
@@ -82,7 +83,7 @@ describe('diffEvents', () => {
   it('emits snapIndexChange when the nearest snap changes', () => {
     // translate -100 → nearest snapGrid entry index 1; translate 0 → index 0.
     const got = names(
-      diffEvents(st({ translate: 0 }), st({ translate: -100, isBeginning: false })),
+      diffEvents(st({ translate: 0 }), st({ translate: -100, snapIndex: 1, isBeginning: false })),
     );
     expect(got).toContain('snapIndexChange');
   });
