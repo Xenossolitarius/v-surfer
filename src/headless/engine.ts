@@ -739,6 +739,27 @@ export function createEngine<T>(
     applyMutation(next, shift ? baseActive + items.length : baseActive);
   }
 
+  // Each slide at least partly in view, by real index, and where it is drawn.
+  function inView(): Map<number, number> {
+    const seen = new Map<number, number>();
+    for (let i = 0; i < offsetsGrid.length; i += 1) {
+      const x = translate + (offsetsGrid[i] ?? 0);
+      if (x < containerSize - 0.5 && x + (slidesSizesGrid[i] ?? 0) > 0.5)
+        seen.set(loopOrder[i]!, x);
+    }
+    return seen;
+  }
+
+  // Whether snapping to `held` in the current (rotated) order draws every slide of `view`
+  // where it was.
+  function keepsView(held: number, view: Map<number, number>): boolean {
+    const to = resolveSlideTo(loopOrder.indexOf(held), slideCtx()).translate;
+    for (const [real, x] of view) {
+      if (Math.abs(to + (offsetsGrid[loopOrder.indexOf(real)] ?? 0) - x) > 0.5) return false;
+    }
+    return true;
+  }
+
   // The rotation core of slideToLoop. Separated so that the public slideToLoop
   // method can flush any pending wrap first (flushPending) before delegating here.
   // Has exactly one caller: the public slideToLoop method.
@@ -767,10 +788,28 @@ export function createEngine<T>(
         slideRealIndex: tgt.direction === 'next' ? loopOrder[activeIndex] : undefined,
       });
       if (fix) {
+        // DIVERGENCE from frozen: the reposition holds the slide in view where it is. Frozen
+        // repositions a 'prev' rotation off the activeSlideIndex override, which is not the
+        // slide in view, so the strip jumped before the move started. And when the rotation
+        // leaves that slide too near the end of the order to be shown where it is (a larger
+        // loop buffer: 'auto', loopAdditionalSlides), rotate instead so the move's first slide
+        // (the slide in view going forward, the target going back) is first in the order.
+        const held = loopOrder[activeIndex]!;
+        const view = inView();
+        const first = loopOrder.indexOf(tgt.direction === 'next' ? held : realIndex);
+        const tight = [...loopOrder.slice(first), ...loopOrder.slice(0, first)];
         loopOrder = fix.order;
         rebuildGrid(); // grid must follow the rotated order ('auto' has variable widths)
+        if (!keepsView(held, view)) {
+          loopOrder = tight;
+          rebuildGrid();
+          if (!keepsView(held, view)) {
+            loopOrder = fix.order; // no better: keep frozen's rotation
+            rebuildGrid();
+          }
+        }
         suppressDiff = true;
-        applySlideTo(fix.repositionIndex, 0);
+        applySlideTo(loopOrder.indexOf(held), 0);
         suppressDiff = false;
         fixed = true;
       }
