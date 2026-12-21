@@ -10,7 +10,9 @@ import {
   onBeforeUnmount,
   nextTick,
   provide,
+  shallowRef,
   type PropType,
+  type Ref,
   type VNode,
 } from 'vue';
 import {
@@ -30,6 +32,7 @@ import { nearWindow, isNearIndex, type NearWindow } from '../headless/near';
 import { CORE_EVENT_NAMES } from './core-events';
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 import { subscribeWindowResize } from './window-resize';
+import { cssModeDrawsAlike } from './scroll-render';
 import type {
   EngineParamsInput,
   LoopInput,
@@ -294,6 +297,66 @@ const Surfer = defineComponent({
     // onUpdated->updateSurfer). Invoking the slot in a watchEffect (outside render)
     // is what Vue warns against, so we do not.
     const harvested: { value: HarvestedItem[] } = { value: [] };
+
+    // Whether an <Item> slot has read a slide's `progress`: until one has, the flags it is
+    // handed carry progress as a getter that reports the first read. A plain flag for the
+    // getter to test, since reading a ref there would make every reader depend on it, and a
+    // ref for drawnState to follow.
+    let progressRead = false;
+    const progressReadSignal = shallowRef(false);
+    const markProgressRead = (): void => {
+      if (progressRead) return;
+      progressRead = true;
+      progressReadSignal.value = true;
+    };
+    const reportProgressRead = (flags: ItemFlags): void => {
+      const progress = flags.progress;
+      Object.defineProperty(flags, 'progress', {
+        get() {
+          markProgressRead();
+          return progress;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    };
+
+    // The snapshot the render draws. In css mode the browser moves the strip, and a scroll
+    // commits a snapshot on every event, but between slide boundaries nothing the render draws
+    // changes (see cssModeDrawsAlike): the render keeps the snapshot it drew, and neither
+    // <Surfer> nor its slides render again. Except:
+    // - once a slot has read `progress`, every scroll renders, as outside css mode. The slot
+    //   may hand its flags whole to a component that watches them.
+    // - a param change renders: the render reads engine.params too, and every params change
+    //   makes a new object.
+    // useSurferSlide() follows every snapshot on its own (see liveSlideAt).
+    // On the server nothing scrolls: the render draws the live snapshot, with no computed.
+    let drawnParams = engine.params;
+    const drawnState: Readonly<Ref<typeof state.value>> =
+      typeof document === 'undefined'
+        ? state
+        : computed((prev) => {
+            const next = state.value;
+            const withProgress = progressReadSignal.value;
+            const params = engine.params;
+            if (
+              prev !== undefined &&
+              params === drawnParams &&
+              cssModeDrawsAlike(prev, next, withProgress)
+            ) {
+              return prev;
+            }
+            drawnParams = params;
+            return next;
+          });
+    // A slide's state in the live snapshot, for its useSurferSlide() consumers: they follow
+    // every snapshot, with or without a render (see SlideRoot). By the layout position it was
+    // drawn at, unless a reorder has moved it since and the render is still on its way.
+    const liveSlideAt = (index: number, realIndex: number) => {
+      const slides = state.value.slides;
+      const at = slides[index];
+      return at?.realIndex === realIndex ? at : slides.find((c) => c.realIndex === realIndex);
+    };
 
     // Push the harvested slide data into the engine, but only when it actually
     // changed (by length + per-item identity) — an unconditional push would loop:
@@ -904,7 +967,8 @@ const Surfer = defineComponent({
     });
 
     return () => {
-      const s = state.value;
+      // Draw from drawnState only: a read of `state` here would render on every scroll.
+      const s = drawnState.value;
       const vertical = s.layout.direction === 'vertical';
       const dir: Direction = vertical ? 'vertical' : 'horizontal';
       const { x: tx, y: ty } = renderTransform(s.translate, dir);
@@ -943,6 +1007,10 @@ const Surfer = defineComponent({
       // and the commit microtask, on every server render. Emitted HTML is identical (refs
       // never serialize), so hydration is unaffected.
       const ssr = typeof document === 'undefined';
+      // Whether the slides' flags need the css-mode scroll machinery: the progress getter
+      // (drawnState) and the live slide (useSurferSlide()). Not on the server, where nothing
+      // scrolls, nor outside css mode, where every snapshot draws: the flags stay plain there.
+      const liveFlags = cssMode && !ssr;
       const newEls: (HTMLElement | null)[] = Array.from({ length: rendered.length }, () => null);
       if (!ssr) {
         queueMicrotask(() => {
@@ -1017,7 +1085,7 @@ const Surfer = defineComponent({
           ref: containerEl,
           dir: props.rtl ? 'rtl' : undefined,
           class: [
-            ...surferContainerClassNames(state.value),
+            ...surferContainerClassNames(s),
             ...(reducedMotionActive.value ? ['v-surfer-reduced-motion'] : []),
             ...(dragging.value ? ['v-surfer-dragging'] : []),
             ...(animatingNow.value ? ['v-surfer-animating'] : []),
@@ -1162,6 +1230,7 @@ const Surfer = defineComponent({
                   progress: cs.progress,
                   data: item.data,
                 };
+                if (liveFlags && !progressRead) reportProgressRead(flags);
                 // Same merge rule as the plain path: <Item> attrs go UNDER the slide props, and
                 // undeclared ones (class/style/id/listeners) fall through to SlideRoot's root
                 // element. `tag` is a declared SlideRoot prop, so it names that element.
@@ -1177,6 +1246,10 @@ const Surfer = defineComponent({
                   // rebuilt by mergeProps on every render (see SlideRoot.layout).
                   layout: slideStyle,
                 };
+                // Only where it is read, so the server and the other modes pass no extra prop.
+                if (liveFlags) {
+                  (slideProps as { liveSlide?: typeof liveSlideAt }).liveSlide = liveSlideAt;
+                }
                 // mergeProps returns untyped Data; the merge keeps every slideProps key
                 // (later wins), so the cast back to the declared shape is sound.
                 const merged = item.attrs

@@ -11,6 +11,7 @@ import {
   type PropType,
 } from 'vue';
 import type { ItemFlags } from './get-items';
+import type { ComputedSlide } from '../headless/types';
 
 /** Injection key carrying the current slide's reactive flags down its subtree. */
 export const SLIDE_KEY: InjectionKey<ComputedRef<ItemFlags>> = Symbol('surferSlide');
@@ -29,6 +30,12 @@ export const SlideRoot = defineComponent({
   inheritAttrs: false,
   props: {
     flags: { type: Object as PropType<ItemFlags>, required: true },
+    // This slide in the live snapshot, by layout position and real index, for
+    // useSurferSlide() (see setup). Passed in css mode on the client only. No `default`:
+    // a declared default costs a resolve on every instance, passed or not.
+    liveSlide: Function as PropType<
+      (index: number, realIndex: number) => ComputedSlide<unknown> | undefined
+    >,
     // Function ref forwarded to the root element so <Surfer> can collect it for
     // measurement (refs do not fall through with attrs, so it is passed explicitly).
     slideRef: { type: Function as PropType<(el: HTMLElement | null) => void>, default: undefined },
@@ -52,11 +59,31 @@ export const SlideRoot = defineComponent({
     // reads and copies them itself, and every read through the proxy is a trapped get. At
     // one slide per component that is a few thousand traps per server render.
     const instance = getCurrentInstance()!;
-    // A single stable computed reading the live `flags` prop: when <Surfer> re-renders
-    // and passes fresh flags, the prop updates and every injecting consumer reacts.
+    // A single stable computed: fresh flags for every engine snapshot, so a consumer that
+    // watches them whole sees each one. In css mode <Surfer> skips the render of a scroll that
+    // changes only progress (see its drawnState), so the drawn `flags` prop can lag the live
+    // snapshot in progress alone: progress comes from the live slide, the rest from the prop.
+    // Not the prop's own progress: that getter would make <Surfer> render every scroll.
     provide(
       SLIDE_KEY,
-      computed(() => props.flags),
+      computed((): ItemFlags => {
+        const f = props.flags;
+        const live = props.liveSlide?.(f.index, f.realIndex);
+        // Gone from the live snapshot (its render is on its way): the drawn flags stand.
+        if (!live) return f;
+        return {
+          index: f.index,
+          realIndex: f.realIndex,
+          isActive: f.isActive,
+          isPrev: f.isPrev,
+          isNext: f.isNext,
+          isVisible: f.isVisible,
+          isFullyVisible: f.isFullyVisible,
+          isNear: f.isNear,
+          progress: live.progress,
+          data: f.data,
+        };
+      }),
     );
     return () => {
       const attrs = instance.attrs;
