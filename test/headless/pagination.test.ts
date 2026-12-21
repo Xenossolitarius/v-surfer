@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   paginationModel,
-  snapIndexFromTranslate,
   paginationContainerClasses,
   paginationBulletClasses,
 } from '../../src/headless/pagination';
@@ -10,6 +9,7 @@ import type { EngineState } from '../../src/headless/types';
 function st(over: Partial<EngineState<unknown>>): EngineState<unknown> {
   return {
     translate: 0,
+    snapIndex: 0,
     transitionDuration: 0,
     activeIndex: 0,
     realIndex: 0,
@@ -37,19 +37,9 @@ function st(over: Partial<EngineState<unknown>>): EngineState<unknown> {
   };
 }
 
-describe('snapIndexFromTranslate', () => {
-  it('returns the snapGrid index nearest -translate', () => {
-    const grid = [0, 800, 1600, 2400, 3200];
-    expect(snapIndexFromTranslate(0, grid)).toBe(0);
-    expect(snapIndexFromTranslate(-1600, grid)).toBe(2);
-    expect(snapIndexFromTranslate(-3200, grid)).toBe(4);
-    expect(snapIndexFromTranslate(-1500, grid)).toBe(2); // nearest
-  });
-});
-
 describe('paginationModel (non-loop)', () => {
   it('total = snapGrid length; current = snapIndex; one bullet per snap', () => {
-    const m = paginationModel(st({ translate: -1600 }), {
+    const m = paginationModel(st({ translate: -1600, snapIndex: 2 }), {
       type: 'bullets',
       loop: false,
       slidesPerGroup: 1,
@@ -65,7 +55,7 @@ describe('paginationModel (non-loop)', () => {
 
   it('uses snapIndex (grouped snaps) when slidesPerGroup > 1', () => {
     // 5 slides, spg 2 → snaps at slides 0,2,4 → snapGrid [0,1600,3200]
-    const m = paginationModel(st({ snapGrid: [0, 1600, 3200], translate: -1600 }), {
+    const m = paginationModel(st({ snapGrid: [0, 1600, 3200], translate: -1600, snapIndex: 1 }), {
       type: 'bullets',
       loop: false,
       slidesPerGroup: 2,

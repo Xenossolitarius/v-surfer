@@ -44,8 +44,7 @@ export function diffEvents(
   }
   if (prev.realIndex !== next.realIndex) out.push({ name: 'realIndexChange' });
   if (prev.breakpoint !== next.breakpoint) out.push({ name: 'breakpoint' });
-  if (snapIndexOf(prev.snapGrid, prev.translate) !== snapIndexOf(next.snapGrid, next.translate))
-    out.push({ name: 'snapIndexChange' });
+  if (prev.snapIndex !== next.snapIndex) out.push({ name: 'snapIndexChange' });
 
   if (!prev.isBeginning && next.isBeginning) out.push({ name: 'reachBeginning' });
   if (!prev.isEnd && next.isEnd) out.push({ name: 'reachEnd' });

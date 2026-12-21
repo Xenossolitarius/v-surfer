@@ -9,7 +9,11 @@ import SurferPagination, {
 } from '../../src/vue/modules/pagination';
 import type { ModuleHost } from '../../src/vue/module-host';
 
-function mountPagination(props: Record<string, unknown> = {}, count = 5) {
+function mountPagination(
+  props: Record<string, unknown> = {},
+  count = 5,
+  surferProps: Record<string, unknown> = {},
+) {
   let host: ModuleHost | null = null;
   const wrapper = mount(Surfer, {
     props: {
@@ -17,6 +21,7 @@ function mountPagination(props: Record<string, unknown> = {}, count = 5) {
       spaceBetween: 0,
       modules: [PaginationModule],
       onReady: (h2: ModuleHost) => (host = h2),
+      ...surferProps,
     },
     slots: {
       default: () => [
@@ -40,6 +45,22 @@ describe('pagination module + <SurferPagination>', () => {
     expect(wrapper.findAll('.v-surfer-pagination-bullet')[2].classes()).toContain(
       'v-surfer-pagination-bullet-active',
     );
+  });
+
+  it('reflects the active index under rtl', async () => {
+    const { wrapper, getHost } = mountPagination({}, 5, { rtl: true });
+    await flushPromises();
+    getHost().goTo(2, { speed: 0 });
+    await flushPromises();
+    expect(getHost().state.value.translate).toBeGreaterThan(0); // rtl: the mirrored translate
+    const bullets = wrapper.findAll('.v-surfer-pagination-bullet');
+    expect(bullets.map((b) => b.classes().includes('v-surfer-pagination-bullet-active'))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
   });
 
   it('clicking a bullet drives the host', async () => {
