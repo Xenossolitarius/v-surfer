@@ -77,11 +77,13 @@ const SurferThumbs = defineComponent({
 
     const mark = (thumbs: ModuleHost): void => {
       const cls = activeClass();
+      const slides = new Map<number, string>();
+      for (const ri of activeReal.value) slides.set(ri, cls);
       thumbs.moduleClasses.value = {
         ...thumbs.moduleClasses.value,
         [owner]: {
           container: [containerClass()],
-          slides: new Map(activeReal.value.map((ri) => [ri, cls])),
+          slides,
         },
       };
     };

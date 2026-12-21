@@ -10,18 +10,19 @@ import {
   onBeforeUnmount,
   nextTick,
   provide,
+  inject,
+  ssrContextKey,
+  shallowRef,
+  isVNode,
+  camelize,
   type PropType,
+  type Ref,
   type VNode,
+  type VNodeArrayChildren,
 } from 'vue';
-import {
-  useSurferHost,
-  HOST_KEY,
-  type ModuleHost,
-  type ModuleDef,
-  type ReactiveEngineParams,
-} from './module-host';
-import { getItems, type HarvestedItem, type ItemFlags } from './get-items';
-import { SlideRoot } from './slide-context';
+import { buildHost, tapHostBus, HOST_KEY, type ModuleHost, type ModuleDef } from './module-host';
+import { getItems, type HarvestedItem, type HarvestResult, type ItemFlags } from './get-items';
+import { SLIDE_DATA, SlideRoot, type SlideRootData } from './slide-context';
 import { renderTransform, type Direction } from '../headless/direction';
 import { readLiveTranslate } from './live-translate';
 import { slideClassNames, surferContainerClassNames } from '../headless/classes';
@@ -30,6 +31,7 @@ import { nearWindow, isNearIndex, type NearWindow } from '../headless/near';
 import { CORE_EVENT_NAMES } from './core-events';
 import { usePrefersReducedMotion } from './use-prefers-reduced-motion';
 import { subscribeWindowResize } from './window-resize';
+import { cssModeDrawsAlike } from './scroll-render';
 import type {
   EngineParamsInput,
   LoopInput,
@@ -60,6 +62,80 @@ export interface PreventHoverInput {
   dragging?: boolean;
   /** While a transition is in flight — autoplay, nav, `goTo`. */
   animating?: boolean;
+}
+
+const CORE_EVENT_SET: ReadonlySet<string> = new Set(CORE_EVENT_NAMES);
+
+/** A slide's own attributes, the same on both slide paths. */
+type SlideElementProps = {
+  key: number;
+  class: string[];
+  'data-v-surfer-slide-index': number | undefined;
+  ref: ((el: unknown) => void) | undefined;
+  style: Record<string, string | number | undefined> | undefined;
+};
+
+/**
+ * A slide as a plain element: what SlideRoot's root renders, with no component around it.
+ * Leftover <Item> attrs are merged UNDER the slide props (mergeProps keeps both class lists /
+ * style objects, later plain keys win), so the engine's classes, layout style, and
+ * measurement ref always survive a consumer collision.
+ */
+function plainSlide(
+  tag: string,
+  attrs: Record<string, unknown> | undefined,
+  slideProps: SlideElementProps,
+  children?: VNodeArrayChildren,
+): VNode {
+  if (!attrs) return h(tag, slideProps, children);
+  // mergeProps normalizes `style` into a fresh object; when the consumer
+  // brought none, put the memoized one back so its identity survives.
+  const merged = mergeProps(attrs, slideProps);
+  if (attrs.style === undefined) merged.style = slideProps.style;
+  return h(tag, merged, children);
+}
+
+// SlideRoot's own props. An <Item> attr by one of these names is taken as that prop and never
+// reaches SlideRoot's element (Vue matches attr names to props camelized).
+const SLIDE_ROOT_PROPS: ReadonlySet<string> = new Set(Object.keys(SlideRoot.props));
+
+/** Whether any of these <Item> attrs would be taken as a SlideRoot prop. */
+function shadowsSlideRootProp(attrs: Record<string, unknown>): boolean {
+  for (const key in attrs) if (SLIDE_ROOT_PROPS.has(camelize(key))) return true;
+  return false;
+}
+
+/**
+ * Whether slot content holds a component (or Teleport, Suspense, KeepAlive): the only content
+ * that can read useSurferSlide(), since only a component inside SlideRoot injects from it.
+ * Elements, text, comments and fragments cannot.
+ */
+function holdsComponent(content: unknown): boolean {
+  if (Array.isArray(content)) {
+    for (const child of content) if (holdsComponent(child)) return true;
+    return false;
+  }
+  if (!isVNode(content)) return false;
+  const type = content.type;
+  if (typeof type === 'object' || typeof type === 'function') return true;
+  return holdsComponent(content.children);
+}
+
+// What an absent named slot contributes. Only ever spread or measured, never handed to Vue.
+const NO_VNODES: VNode[] = [];
+
+/** The wrapper's children: the slides themselves when neither named slot has content. */
+function wrapperChildren(start: VNode[], slides: VNode[], end: VNode[]): VNodeArrayChildren {
+  return start.length === 0 && end.length === 0 ? slides : [...start, ...slides, ...end];
+}
+
+/** One on() per core event name: for a :host that useSurferHost did not build. */
+function onEachCoreEvent(
+  host: ModuleHost,
+  forward: (name: string, payload?: unknown) => void,
+): () => void {
+  const offs = CORE_EVENT_NAMES.map((name) => host.on(name, (payload) => forward(name, payload)));
+  return () => offs.forEach((off) => off());
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- module list is heterogeneous; consumers get typing via useSurferHost when they build the host themselves.
@@ -125,6 +201,14 @@ const ENGINE_PROPS = {
   oneWayMovement: { type: Boolean, default: undefined },
   cssMode: { type: Boolean, default: undefined },
 };
+
+// Derived from the single ENGINE_PROPS source so a newly-added param prop is
+// forwarded automatically — no second list to keep in sync.
+const ENGINE_KEYS = Object.keys(ENGINE_PROPS) as (keyof EngineParamsInput)[];
+// Every param prop Surfer forwards to the host, in payload order: the flat ENGINE_PROPS,
+// then `breakpoints` (an object param, no flat ENGINE_PROPS entry) and the group-only keys
+// centered/group/touch (the engine's normalizeParams flattens them).
+const PARAM_KEYS: readonly string[] = [...ENGINE_KEYS, 'breakpoints', 'centered', 'group', 'touch'];
 
 const Surfer = defineComponent({
   name: 'Surfer',
@@ -205,26 +289,22 @@ const Surfer = defineComponent({
   setup(props, ctx) {
     const { slots } = ctx;
     const emit = ctx.emit as (event: string, ...args: unknown[]) => void;
-    // Derived from the single ENGINE_PROPS source so a newly-added param prop is
-    // forwarded automatically — no second list to keep in sync.
-    const ENGINE_KEYS = Object.keys(ENGINE_PROPS) as (keyof EngineParamsInput)[];
-    // Pass params to the host as getters so it reconfigures the engine itself when
-    // a param prop changes — no engine.setParams wiring lives here.
-    const reactiveParams: ReactiveEngineParams = {};
-    for (const k of ENGINE_KEYS) {
-      (reactiveParams as Record<string, () => unknown>)[k] = () => (props as EngineParamsInput)[k];
-    }
-    // breakpoints is an object param (not a flat ENGINE_PROPS entry); forward it too.
-    (reactiveParams as Record<string, () => unknown>).breakpoints = () => props.breakpoints;
-    // centered/group/touch are group-only param keys (no flat ENGINE_PROPS entry); forward
-    // each so the engine's normalizeParams flattens it. undefined entries are omitted by the host.
-    (reactiveParams as Record<string, () => unknown>).centered = () => props.centered;
-    (reactiveParams as Record<string, () => unknown>).group = () => props.group;
-    (reactiveParams as Record<string, () => unknown>).touch = () => props.touch;
+    // The host reads the param props through this one function, inside its params watcher,
+    // so it reconfigures the engine itself when a param prop changes — no engine.setParams
+    // wiring lives here. Unset (undefined) props are left out so engine defaults apply.
+    const resolveProps = (): Record<string, unknown> => {
+      const out: Record<string, unknown> = {};
+      for (const k of PARAM_KEYS) {
+        const v = (props as Record<string, unknown>)[k];
+        if (v !== undefined) out[k] = v;
+      }
+      return out;
+    };
 
-    const host =
-      props.host ??
-      useSurferHost({ ...reactiveParams, modules: props.modules, config: props.config });
+    // A host of our own keeps its bus tap here, not in tapHostBus's registry (see buildHost).
+    const own =
+      props.host == null ? buildHost(resolveProps, props.modules, props.config) : undefined;
+    const host: ModuleHost = own ? own.host : (props.host as ModuleHost);
     provide(HOST_KEY, host);
     const {
       engine,
@@ -247,19 +327,26 @@ const Surfer = defineComponent({
     // (added in render) is the CSS safety net for explicit per-call speeds.
     const prefersReducedMotion = usePrefersReducedMotion();
     const reducedMotionActive = computed(() => props.reducedMotion && prefersReducedMotion.value);
-    watchEffect(() => {
+    const applyReducedMotion = (active: boolean): void => {
+      const overrides = { ...host.paramOverrides.value };
+      if (active) overrides.speed = 0;
+      else delete overrides.speed;
+      host.paramOverrides.value = overrides;
+    };
+    if (inject(ssrContextKey, null)) {
+      // Server render: what the two watchers below do on their first run, which is all they
+      // ever do there (Vue stops a watcher that runs during SSR setup right after that run).
+      // Vue's watcher closures are allocated in the old generation and hold this component,
+      // so each such watcher would keep this <Surfer> alive through every young-generation GC
+      // until a full one, long after the render that made it.
       host.reducedMotion.value = reducedMotionActive.value;
-    });
-    watch(
-      reducedMotionActive,
-      (active) => {
-        const overrides = { ...host.paramOverrides.value };
-        if (active) overrides.speed = 0;
-        else delete overrides.speed;
-        host.paramOverrides.value = overrides;
-      },
-      { immediate: true },
-    );
+      applyReducedMotion(reducedMotionActive.value);
+    } else {
+      watchEffect(() => {
+        host.reducedMotion.value = reducedMotionActive.value;
+      });
+      watch(reducedMotionActive, applyReducedMotion, { immediate: true });
+    }
 
     // Motion state, as two container classes. `dragging` is a gesture that has actually
     // moved the strip — NOT the whole pointerdown window: allowClick stays true for a press
@@ -282,9 +369,15 @@ const Surfer = defineComponent({
 
     // Forward only CORE events from the host bus to Vue emit (engine events + DOM touch/resize
     // both land on the bus). Module events are NOT forwarded here — component separation.
-    const offForwarders = CORE_EVENT_NAMES.map((name) =>
-      host.on(name, (payload) => (payload === undefined ? emit(name) : emit(name, payload))),
-    );
+    // One tap for all 47 names, in the bus slot the per-name subscriptions took, so the
+    // emit order is unchanged. A host built some other way gets one on() per name.
+    const forward = (name: string, payload?: unknown): void => {
+      if (!CORE_EVENT_SET.has(name)) return;
+      if (payload === undefined) emit(name);
+      else emit(name, payload);
+    };
+    const offForwarders =
+      (own ? own.tap(forward) : tapHostBus(host, forward)) ?? onEachCoreEvent(host, forward);
 
     // Harvested <Item> templates. A PLAIN holder (not a ref): it is written from
     // inside the render fn — where the slot IS invoked, so Vue tracks the slot's
@@ -295,13 +388,85 @@ const Surfer = defineComponent({
     // is what Vue warns against, so we do not.
     const harvested: { value: HarvestedItem[] } = { value: [] };
 
+    // Whether an <Item> slot has read a slide's `progress`: until one has, the flags it is
+    // handed carry progress as a getter that reports the first read. A plain flag for the
+    // getter to test, since reading a ref there would make every reader depend on it, and a
+    // ref for drawnState to follow.
+    let progressRead = false;
+    const progressReadSignal = shallowRef(false);
+    const markProgressRead = (): void => {
+      if (progressRead) return;
+      progressRead = true;
+      progressReadSignal.value = true;
+    };
+    const reportProgressRead = (flags: ItemFlags): void => {
+      const progress = flags.progress;
+      Object.defineProperty(flags, 'progress', {
+        get() {
+          markProgressRead();
+          return progress;
+        },
+        enumerable: true,
+        configurable: true,
+      });
+    };
+
+    // The snapshot the render draws. In css mode the browser moves the strip, and a scroll
+    // commits a snapshot on every event, but between slide boundaries nothing the render draws
+    // changes (see cssModeDrawsAlike): the render keeps the snapshot it drew, and neither
+    // <Surfer> nor its slides render again. Except:
+    // - once a slot has read `progress`, every scroll renders, as outside css mode. The slot
+    //   may hand its flags whole to a component that watches them.
+    // - a param change renders: the render reads engine.params too, and every params change
+    //   makes a new object.
+    // useSurferSlide() follows every snapshot on its own (see liveSlideAt).
+    // On the server nothing scrolls: the render draws the live snapshot, with no computed.
+    let drawnParams = engine.params;
+    const drawnState: Readonly<Ref<typeof state.value>> =
+      typeof document === 'undefined'
+        ? state
+        : computed((prev) => {
+            const next = state.value;
+            const withProgress = progressReadSignal.value;
+            const params = engine.params;
+            if (
+              prev !== undefined &&
+              params === drawnParams &&
+              cssModeDrawsAlike(prev, next, withProgress)
+            ) {
+              return prev;
+            }
+            drawnParams = params;
+            return next;
+          });
+    // A slide's state in the live snapshot, for its useSurferSlide() consumers: they follow
+    // every snapshot, with or without a render (see SlideRoot). By the layout position it was
+    // drawn at, unless a reorder has moved it since and the render is still on its way.
+    const liveSlideAt = (index: number, realIndex: number) => {
+      const slides = state.value.slides;
+      const at = slides[index];
+      return at?.realIndex === realIndex ? at : slides.find((c) => c.realIndex === realIndex);
+    };
+
     // Push the harvested slide data into the engine, but only when it actually
     // changed (by length + per-item identity) — an unconditional push would loop:
     // setSlides commits -> re-render -> onUpdated -> push -> ...
     let lastData: unknown[] = [];
     const pushSlides = (): void => {
-      const data = harvested.value.map((it) => it.data);
-      if (data.length === lastData.length && data.every((d, i) => d === lastData[i])) return;
+      const items = harvested.value;
+      // The unchanged set is the usual case (every re-render ends here): settle it without
+      // building the data array.
+      if (items.length === lastData.length) {
+        let same = true;
+        for (let i = 0; i < items.length; i += 1) {
+          if (items[i]!.data !== lastData[i]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) return;
+      }
+      const data = items.map((it) => it.data);
       lastData = data;
       engine.setSlides(data.map((d) => ({ data: d })));
     };
@@ -312,7 +477,9 @@ const Surfer = defineComponent({
     // harvest + onUpdated. NOTE: invoking the slot in setup logs Vue's "Slot invoked
     // outside of the render function" dev warning for this one read — accepted as the
     // cost of SSR seeding (the frozen Vue Surfer does the same in getChildren).
-    harvested.value = getItems(slots.default?.() ?? []).items;
+    // On the server the render takes this harvest over (see there), so the slot runs once.
+    let seed: HarvestResult | undefined = getItems(slots.default?.() ?? []);
+    harvested.value = seed.items;
     pushSlides();
 
     let observer: ResizeObserver | undefined;
@@ -895,7 +1062,7 @@ const Surfer = defineComponent({
       offWindowResize?.();
       offWindowResize = null;
       observer?.disconnect();
-      offForwarders.forEach((off) => off());
+      offForwarders();
       clearVtSettle();
       unbindDragListeners(); // no-op unless unmounted mid-drag
       boundDoc = undefined;
@@ -904,7 +1071,8 @@ const Surfer = defineComponent({
     });
 
     return () => {
-      const s = state.value;
+      // Draw from drawnState only: a read of `state` here would render on every scroll.
+      const s = drawnState.value;
       const vertical = s.layout.direction === 'vertical';
       const dir: Direction = vertical ? 'vertical' : 'horizontal';
       const { x: tx, y: ty } = renderTransform(s.translate, dir);
@@ -943,7 +1111,14 @@ const Surfer = defineComponent({
       // and the commit microtask, on every server render. Emitted HTML is identical (refs
       // never serialize), so hydration is unaffected.
       const ssr = typeof document === 'undefined';
-      const newEls: (HTMLElement | null)[] = Array.from({ length: rendered.length }, () => null);
+      // Whether the slides' flags need the css-mode scroll machinery: the progress getter
+      // (drawnState) and the live slide (useSurferSlide()). Not on the server, where nothing
+      // scrolls, nor outside css mode, where every snapshot draws: the flags stay plain there.
+      const liveFlags = cssMode && !ssr;
+      // Only the client's slide refs write into it (and the microtask below reads it).
+      const newEls: (HTMLElement | null)[] = ssr
+        ? []
+        : Array.from<HTMLElement | null>({ length: rendered.length }).fill(null);
       if (!ssr) {
         queueMicrotask(() => {
           slideEls.value = newEls.slice(0, rendered.length);
@@ -986,21 +1161,49 @@ const Surfer = defineComponent({
         lastStyle = style;
         return style;
       };
+      // The same lookup keyed by the grid's number, so a slide of the previous one's size
+      // never builds its `${px}px` string just to compare it.
+      let lastPx: number | undefined;
+      let pxStyle: Record<string, string | number | undefined> | undefined;
+      const layoutStyleOfPx = (
+        px: number | undefined,
+      ): Record<string, string | number | undefined> => {
+        if (pxStyle !== undefined && px === lastPx) return pxStyle;
+        lastPx = px;
+        pxStyle = layoutStyle(px ? `${px}px` : undefined);
+        return pxStyle;
+      };
       // For slidesPerView:'auto' every slide's style is identical, so they all share one.
       const autoStyle = props.slidesPerView === 'auto' ? layoutStyle('auto') : null;
       // The `isNear` span, worked out on the first slide that has a slot to hand it to.
       let near: NearWindow | undefined;
       // Classes contributed through host.moduleClasses (Thumbs marks a thumbs surfer this way).
       // Usually none: then this is one empty-object read per render and no per-slide work.
-      const contributed = Object.values(host.moduleClasses.value);
+      const contributed = host.moduleClasses.value;
       const slideExtras: ReadonlyMap<number, string>[] = [];
-      for (const c of contributed) if (c.slides) slideExtras.push(c.slides);
+      // The container's classes, in render order. Both builders return a fresh array, so
+      // this one is ours to push onto.
+      const containerClass = surferContainerClassNames(s);
+      if (reducedMotionActive.value) containerClass.push('v-surfer-reduced-motion');
+      if (dragging.value) containerClass.push('v-surfer-dragging');
+      if (animatingNow.value) containerClass.push('v-surfer-animating');
+      if (noHoverActive.value) containerClass.push('v-surfer-no-hover');
+      for (const cls of effectClasses.value) containerClass.push(cls);
+      for (const key in contributed) {
+        const c = contributed[key]!;
+        if (c.slides) slideExtras.push(c.slides);
+        if (c.container) for (const cls of c.container) containerClass.push(cls);
+      }
 
       // Invoke the slot HERE (inside render): Vue tracks the slot's reactive deps
       // and the vnodes are fresh (required — Vue forbids reusing vnode instances).
       // One harvest yields both the <Item> templates (stored in the plain holder for
       // onUpdated/onMounted to push to the engine) and the chrome (nav/pagination).
-      const { items, chrome } = getItems(slots.default?.() ?? []);
+      // The server renders once and tracks nothing, so it uses setup's harvest as is:
+      // those vnodes have not been rendered anywhere, and this is their one use.
+      const harvest = ssr && seed ? seed : getItems(slots.default?.() ?? []);
+      seed = undefined;
+      const { items, chrome } = harvest;
       harvested.value = items;
 
       // Named positional slots (frozen parity): container-start / container-end (around the
@@ -1008,23 +1211,39 @@ const Surfer = defineComponent({
       // around the slides). Invoked here in render so Vue tracks their reactive deps.
       const namedSlot = (name: string): VNode[] => {
         const fn = slots[name as keyof typeof slots];
-        return fn ? (fn() as VNode[]) : [];
+        return fn ? (fn() as VNode[]) : NO_VNODES;
       };
+
+      // The wrapper's style outside css mode, keys in the order they are emitted.
+      let flowStyle: Record<string, string> | undefined;
+      if (!cssMode) {
+        flowStyle = {
+          display: 'flex',
+          flexDirection: vertical ? 'column' : 'row',
+          [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
+        };
+        if (!virtualTranslate.value) {
+          flowStyle.transform = `translate3d(${tx}px, ${ty}px, 0px)`;
+          // Frame-driven: each position IS the animation, so a CSS
+          // duration would interpolate between frames and lag behind.
+          flowStyle.transitionDuration = transitionOwner.value
+            ? '0ms'
+            : `${s.transitionDuration}ms`;
+          // Only when asked for: an empty value would serialize as a bare
+          // `transition-timing-function:;` into every SSR payload, and the
+          // curve belongs to the stylesheet until `easing` says otherwise.
+          if (s.transitionTimingFunction) {
+            flowStyle.transitionTimingFunction = s.transitionTimingFunction;
+          }
+        }
+      }
 
       return h(
         props.tag,
         {
           ref: containerEl,
           dir: props.rtl ? 'rtl' : undefined,
-          class: [
-            ...surferContainerClassNames(state.value),
-            ...(reducedMotionActive.value ? ['v-surfer-reduced-motion'] : []),
-            ...(dragging.value ? ['v-surfer-dragging'] : []),
-            ...(animatingNow.value ? ['v-surfer-animating'] : []),
-            ...(noHoverActive.value ? ['v-surfer-no-hover'] : []),
-            ...effectClasses.value,
-            ...contributed.flatMap((c) => c.container ?? []),
-          ],
+          class: containerClass,
           style: {
             // `clip`, not `hidden`: the wrapper's layout spans every slide, so a `hidden`
             // container is a scroll container. Focusing a control low in that strip (a nav
@@ -1065,31 +1284,11 @@ const Surfer = defineComponent({
                         }
                       : {}),
                   }
-                : {
-                    display: 'flex',
-                    flexDirection: vertical ? 'column' : 'row',
-                    [vertical ? 'rowGap' : 'columnGap']: `${gap}px`,
-                    ...(virtualTranslate.value
-                      ? {}
-                      : {
-                          transform: `translate3d(${tx}px, ${ty}px, 0px)`,
-                          // Frame-driven: each position IS the animation, so a CSS
-                          // duration would interpolate between frames and lag behind.
-                          transitionDuration: transitionOwner.value
-                            ? '0ms'
-                            : `${s.transitionDuration}ms`,
-                          // Only when asked for: an empty value would serialize as a bare
-                          // `transition-timing-function:;` into every SSR payload, and the
-                          // curve belongs to the stylesheet until `easing` says otherwise.
-                          ...(s.transitionTimingFunction
-                            ? { transitionTimingFunction: s.transitionTimingFunction }
-                            : {}),
-                        }),
-                  },
+                : flowStyle!,
             },
-            [
-              ...namedSlot('wrapper-start'),
-              ...rendered.map((cs, pos) => {
+            wrapperChildren(
+              namedSlot('wrapper-start'),
+              rendered.map((cs, pos) => {
                 const item = harvested.value[cs.realIndex];
                 // Shared per-slide attrs — identical whether the slide has content or not.
                 const slideClass = slideClassNames(cs);
@@ -1112,32 +1311,18 @@ const Surfer = defineComponent({
                   : (el: unknown) => {
                       newEls[pos] = (el as HTMLElement) ?? null;
                     };
-                const slideStyle =
-                  autoStyle ??
-                  layoutStyle(
-                    s.slidesSizesGrid[cs.index] ? `${s.slidesSizesGrid[cs.index]}px` : undefined,
-                  );
+                const slideStyle = autoStyle ?? layoutStyleOfPx(s.slidesSizesGrid[cs.index]);
 
                 // A slide with no <Item> render fn has no descendants to resolve a slide,
                 // so it stays a plain element — no ItemFlags allocation, no SlideRoot instance.
-                // Leftover <Item> attrs are merged UNDER the slide props (mergeProps keeps both
-                // class lists / style objects, later plain keys win), so the engine's classes,
-                // layout style, and measurement ref always survive a consumer collision.
-                if (!item?.render) {
-                  const slideProps = {
+                if (!item?.render)
+                  return plainSlide(item?.tag ?? 'div', item?.attrs, {
                     key: cs.realIndex,
                     class: slideClass,
                     'data-v-surfer-slide-index': slideDataIndex,
                     ref: slideRef,
                     style: slideStyle,
-                  };
-                  if (!item?.attrs) return h(item?.tag ?? 'div', slideProps);
-                  // mergeProps normalizes `style` into a fresh object; when the consumer
-                  // brought none, put the memoized one back so its identity survives.
-                  const merged = mergeProps(item.attrs, slideProps);
-                  if (item.attrs.style === undefined) merged.style = slideStyle;
-                  return h(item.tag ?? 'div', merged);
-                }
+                  });
                 // Content slides render through SlideRoot, whose single root div both
                 // carries these (fall-through) attrs AND provides the slide's flags for
                 // useSurferSlide(). The <Item> slot still receives `flags` positionally,
@@ -1162,30 +1347,68 @@ const Surfer = defineComponent({
                   progress: cs.progress,
                   data: item.data,
                 };
+                if (liveFlags && !progressRead) reportProgressRead(flags);
+                // On the server the slot runs here, once. Content with no component in it cannot
+                // read useSurferSlide(), so it skips SlideRoot (a component instance per slide)
+                // for the same element; the client hydrates SlideRoot onto it. The slot runs in
+                // the same context either way: SlideRoot's slot is wrapped with this render's
+                // instance.
+                let content: VNodeArrayChildren | undefined;
+                if (ssr) {
+                  const raw = item.render(flags);
+                  content = (Array.isArray(raw) ? raw : [raw]) as VNodeArrayChildren;
+                  // An attr SlideRoot would take as a prop keeps the slide on SlideRoot, so
+                  // the server renders what the client hydrates.
+                  if (
+                    !holdsComponent(content) &&
+                    !(item.attrs && shadowsSlideRootProp(item.attrs))
+                  ) {
+                    return plainSlide(
+                      item.tag ?? 'div',
+                      item.attrs,
+                      {
+                        key: cs.realIndex,
+                        class: slideClass,
+                        'data-v-surfer-slide-index': slideDataIndex,
+                        ref: slideRef,
+                        style: slideStyle,
+                      },
+                      content,
+                    );
+                  }
+                }
                 // Same merge rule as the plain path: <Item> attrs go UNDER the slide props, and
                 // undeclared ones (class/style/id/listeners) fall through to SlideRoot's root
-                // element. `tag` is a declared SlideRoot prop, so it names that element.
+                // element.
                 const slideProps = {
                   key: cs.realIndex,
-                  flags,
-                  slideRef,
-                  tag: item.tag,
                   class: slideClass,
                   'data-v-surfer-slide-index': slideDataIndex,
-                  // `layout`, not `style`: a declared prop reaches SlideRoot's root element
-                  // with the memoized object intact, where a fall-through style would be
-                  // rebuilt by mergeProps on every render (see SlideRoot.layout).
-                  layout: slideStyle,
                 };
                 // mergeProps returns untyped Data; the merge keeps every slideProps key
                 // (later wins), so the cast back to the declared shape is sound.
-                const merged = item.attrs
-                  ? (mergeProps(item.attrs, slideProps) as typeof slideProps)
-                  : slideProps;
-                return h(SlideRoot, merged, { default: () => item.render!(flags) });
+                const merged = (
+                  item.attrs ? mergeProps(item.attrs, slideProps) : slideProps
+                ) as typeof slideProps & { [SLIDE_DATA]: SlideRootData };
+                // The rest goes under a symbol key, after the merge (mergeProps copies with
+                // for...in, which skips symbols): no reactive prop write per slide per render.
+                // `layout`, not `style`: the memoized object reaches SlideRoot's root element
+                // with its identity intact, where a fall-through style would be rebuilt by
+                // mergeProps on every render (see SlideRootData.layout).
+                merged[SLIDE_DATA] = {
+                  flags,
+                  ref: slideRef,
+                  tag: item.tag ?? 'div',
+                  layout: slideStyle,
+                  // Only where it is read: css mode on the client.
+                  live: liveFlags ? liveSlideAt : undefined,
+                };
+                return h(SlideRoot, merged, {
+                  default: content ? () => content : () => item.render!(flags),
+                });
               }),
-              ...namedSlot('wrapper-end'),
-            ],
+              namedSlot('wrapper-end'),
+            ),
           ),
           ...chrome,
           ...namedSlot('container-end'),

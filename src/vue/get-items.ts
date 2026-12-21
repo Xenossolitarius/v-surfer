@@ -52,30 +52,32 @@ export interface HarvestResult {
 export function getItems(vnodes: VNode[]): HarvestResult {
   const items: HarvestedItem[] = [];
   const chrome: VNode[] = [];
-  const walk = (nodes: VNode[]): void => {
-    for (const vnode of nodes) {
-      if (vnode.type === Fragment && Array.isArray(vnode.children)) {
-        walk(vnode.children as VNode[]);
-        continue;
-      }
-      const t = vnode.type as { name?: string } | undefined;
-      if (t && t.name === SURFER_ITEM_NAME) {
-        const props = (vnode.props ?? {}) as { data?: unknown; tag?: string } & Record<
-          string,
-          unknown
-        >;
-        const slots = vnode.children as { default?: (flags: ItemFlags) => unknown } | null;
-        let attrs: Record<string, unknown> | undefined;
+  walkVNodes(vnodes, items, chrome);
+  return { items, chrome };
+}
+
+function walkVNodes(nodes: VNode[], items: HarvestedItem[], chrome: VNode[]): void {
+  for (const vnode of nodes) {
+    if (vnode.type === Fragment && Array.isArray(vnode.children)) {
+      walkVNodes(vnode.children as VNode[], items, chrome);
+      continue;
+    }
+    const t = vnode.type as { name?: string } | undefined;
+    if (t && t.name === SURFER_ITEM_NAME) {
+      const props = vnode.props as
+        | ({ data?: unknown; tag?: string } & Record<string, unknown>)
+        | null;
+      const slots = vnode.children as { default?: (flags: ItemFlags) => unknown } | null;
+      let attrs: Record<string, unknown> | undefined;
+      if (props) {
         for (const k in props) {
           if (RESERVED_ITEM_PROPS.has(k)) continue;
           (attrs ??= {})[k] = props[k];
         }
-        items.push({ data: props.data, render: slots?.default, tag: props.tag, attrs });
-      } else {
-        chrome.push(vnode);
       }
+      items.push({ data: props?.data, render: slots?.default, tag: props?.tag, attrs });
+    } else {
+      chrome.push(vnode);
     }
-  };
-  walk(vnodes);
-  return { items, chrome };
+  }
 }

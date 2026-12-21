@@ -91,24 +91,24 @@ export function createEngine<T>(
   // A loop wrap commits the reposition inline, then defers the final commit so the
   // baseline paints first. `wrapGen` invalidates a scheduled final if a newer nav
   // (or a flush) supersedes it; `flushPending` settles an in-flight wrap synchronously
-  // before any new nav so rapid clicks can't strand it.
-  let pendingFinal: (() => void) | null = null;
+  // before any new nav so rapid clicks can't strand it. The pending final lives in
+  // `live.pendingFinal` (declared with the store below), where `hasPendingWrap` reads it.
   let wrapGen = 0;
   function scheduleFinal(fn: () => void): void {
     const gen = ++wrapGen;
-    pendingFinal = fn;
+    live.pendingFinal = fn;
     scheduler(() => {
       if (gen === wrapGen) {
-        pendingFinal = null;
+        live.pendingFinal = null;
         fn();
       }
     });
   }
   function flushPending(): void {
-    if (pendingFinal) {
+    if (live.pendingFinal) {
       wrapGen += 1; // invalidate the already-scheduled callback
-      const fn = pendingFinal;
-      pendingFinal = null;
+      const fn = live.pendingFinal;
+      live.pendingFinal = null;
       fn();
     }
   }
@@ -121,23 +121,27 @@ export function createEngine<T>(
     // In centered mode the wrapper starts pushed right so slide 0 centers; that
     // origin (minTranslate) shifts every slide's progress. Zero when not centered.
     const centeredOrigin = params.centeredSlides ? minTranslate(snapGrid) : 0;
+    const { spaceBetween } = params;
+    // One scratch input for every slide: computeSlideFlags destructures it synchronously
+    // and never retains it.
+    const flagsInput = { index: 0, offset: 0, size: 0, translate, containerSize, activeIndex };
     const computedSlides = loopOrder.map((realIdx, pos) => {
       const offset = offsetsGrid[pos] ?? 0;
       const size = slidesSizesGrid[pos] ?? 0;
-      const denom = size + params.spaceBetween;
-      const flags = computeSlideFlags({
-        index: pos,
-        offset,
-        size,
-        translate,
-        containerSize,
-        activeIndex,
-      });
+      const denom = size + spaceBetween;
+      flagsInput.index = pos;
+      flagsInput.offset = offset;
+      flagsInput.size = size;
+      const flags = computeSlideFlags(flagsInput);
       return {
         data: slides[realIdx]!.data,
         index: pos,
         realIndex: realIdx,
-        ...flags,
+        isActive: flags.isActive,
+        isPrev: flags.isPrev,
+        isNext: flags.isNext,
+        isVisible: flags.isVisible,
+        isFullyVisible: flags.isFullyVisible,
         size,
         offset,
         progress: denom === 0 ? 0 : (-translate + centeredOrigin - offset) / denom,
@@ -227,6 +231,10 @@ export function createEngine<T>(
   }
 
   const store = createStore<T>(buildSnapshot());
+  // What the state / params / hasPendingWrap accessors read (see engineObject). `state`
+  // is the object the store holds (Object.freeze freezes in place), set before the store
+  // notifies; `params` follows every assignment to the `params` variable.
+  const live: EngineLive<T> = { state: store.get(), params, pendingFinal: null };
   const eventListeners = new Set<(name: string, arg?: number) => void>();
   const emitEvent = (name: string, arg?: number): void => {
     for (const l of eventListeners) l(name, arg);
@@ -235,6 +243,7 @@ export function createEngine<T>(
   let suppressDiff = false;
   const commit = (): void => {
     const snap = buildSnapshot();
+    live.state = snap;
     store.set(snap);
     const prev = lastEmitted;
     lastEmitted = snap;
@@ -579,7 +588,10 @@ export function createEngine<T>(
     else applySlideTo(target, speed, easing);
   }
 
-  return {
+  // The methods before the accessors and the ones after are written here; engineObject
+  // puts them around the accessors (see there). Same keys, order and descriptors as the
+  // single literal this was.
+  const head: Omit<Engine<T>, AccessorKey | TailKey> = {
     setSlides(next) {
       slides = next.slice();
       loopOrder = slides.map((_, i) => i);
@@ -607,7 +619,7 @@ export function createEngine<T>(
       baseParams = { ...baseParams, ...rest };
       currentBreakpoint = currentDims ? resolveBreakpoint(breakpoints, currentDims) : undefined;
       const applied = currentBreakpoint && breakpoints ? breakpoints[currentBreakpoint] : undefined;
-      params = normalizeParams(mergeBreakpointParams(baseParams, applied));
+      live.params = params = normalizeParams(mergeBreakpointParams(baseParams, applied));
       recompute();
       commit();
     },
@@ -617,7 +629,7 @@ export function createEngine<T>(
       if (key === currentBreakpoint) return;
       currentBreakpoint = key;
       const applied = key && breakpoints ? breakpoints[key] : undefined;
-      params = normalizeParams(mergeBreakpointParams(baseParams, applied));
+      live.params = params = normalizeParams(mergeBreakpointParams(baseParams, applied));
       recompute();
       commit();
     },
@@ -965,15 +977,8 @@ export function createEngine<T>(
       pendingBounce = null;
       applyFreeTranslate(settle.afterBouncePosition, settle.settleSpeed);
     },
-    get state() {
-      return store.get();
-    },
-    get params() {
-      return params;
-    },
-    get hasPendingWrap() {
-      return pendingFinal !== null;
-    },
+  };
+  return engineObject(head, live, {
     subscribe(listener) {
       return store.subscribe(listener);
     },
@@ -986,5 +991,51 @@ export function createEngine<T>(
       store.clear();
       eventListeners.clear();
     },
+  });
+}
+
+type AccessorKey = 'state' | 'params' | 'hasPendingWrap';
+type TailKey = 'subscribe' | 'onEvent' | 'destroy';
+
+/** The engine state its three accessors read. */
+interface EngineLive<T> {
+  state: EngineState<T>;
+  params: EngineParams;
+  pendingFinal: (() => void) | null;
+}
+
+/**
+ * The engine object: `head`'s methods, the `state` / `params` / `hasPendingWrap`
+ * accessors, then `tail`'s methods. Made out here so each getter's closure holds only
+ * `live`: `head` and `tail` are only spread, never closed over, so they stay out of it.
+ *
+ * Why: V8 allocates the record behind every accessor property in the old generation,
+ * and a young-generation GC keeps alive everything an old object points to. A getter
+ * closed over createEngine's scope would keep the whole engine alive, and through its
+ * event listeners whatever drives it (a Vue <Surfer>, every slide), until the next full
+ * GC, long after it was dropped. On a server that is every <Surfer> of every past render,
+ * promoted on each scavenge.
+ *
+ * The result is what one literal in createEngine made: same keys in the same order, the
+ * methods as plain data properties, the accessors getter-only, enumerable, configurable,
+ * a fresh function per engine, named `get state` etc.
+ */
+function engineObject<T>(
+  head: Omit<Engine<T>, AccessorKey | TailKey>,
+  live: EngineLive<T>,
+  tail: Pick<Engine<T>, TailKey>,
+): Engine<T> {
+  return {
+    ...head,
+    get state() {
+      return live.state;
+    },
+    get params() {
+      return live.params;
+    },
+    get hasPendingWrap() {
+      return live.pendingFinal !== null;
+    },
+    ...tail,
   };
 }

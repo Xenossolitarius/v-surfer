@@ -13,16 +13,18 @@ import Surfer from '../../src/vue/surfer';
 import Item from '../../src/vue/item';
 import KitEffectCoverflow, { EffectCoverflowModule } from '../../src/vue/effects/coverflow';
 import type { ModuleHost } from '../../src/vue/module-host';
+import { defineEffectModule } from '../../src/vue/effects/base';
 import { installStyleCounter, type StyleCounter } from '../setup/style-writes';
 
 const COUNT = 8;
 
-function mountCoverflow() {
+function mountCoverflow(config?: Record<string, object>) {
   let host: ModuleHost | null = null;
   const wrapper = mount(Surfer, {
     attachTo: document.body,
     props: {
       modules: [EffectCoverflowModule],
+      config,
       slidesPerView: 3,
       spaceBetween: 0,
       threshold: 0,
@@ -132,5 +134,98 @@ describe('effect style writes', () => {
     expect(el2.style.transform).not.toBe('');
     expect(el2.style.transitionDuration).not.toBe('');
     second.wrapper.unmount();
+  });
+  it('runs one per-slide pass per commit, not a second one for the same elements', async () => {
+    // <Surfer> hands slideEls a new array after every render, so the slideEls watcher used to
+    // re-run the whole pass beside the state watcher's, on the same elements and snapshot.
+    let passes = 0;
+    const probe = defineEffectModule<Record<string, never>>({
+      name: 'probe',
+      defaults: {},
+      classes: () => [],
+      virtualTranslate: () => false,
+      paramOverrides: () => ({}),
+      slideStyle: (slide) => {
+        passes += 1;
+        return { transform: `translateZ(${slide.progress}px)` };
+      },
+    });
+    let host: ModuleHost | null = null;
+    const wrapper = mount(Surfer, {
+      attachTo: document.body,
+      props: {
+        modules: [probe.module],
+        slidesPerView: 3,
+        spaceBetween: 0,
+        threshold: 0,
+        onReady: (h2: ModuleHost) => (host = h2),
+      },
+      slots: {
+        default: () => [
+          ...Array.from({ length: COUNT }, (_, i) => h(Item, { data: i, key: i })),
+          h(probe.component),
+        ],
+      },
+    });
+    await flushPromises();
+    expect(host).not.toBeNull();
+    passes = 0;
+    const MOVES = 5;
+    await drag(wrapper, MOVES);
+    expect(passes).toBeGreaterThan(0);
+    expect(passes).toBeLessThanOrEqual(COUNT * MOVES);
+    wrapper.unmount();
+  });
+
+  it("keeps each slide's shadows from frame to frame, and remakes one that was removed", async () => {
+    const { wrapper } = mountCoverflow({ coverflow: { slideShadows: true } });
+    await flushPromises();
+    const slide = wrapper.findAll('.v-surfer-slide')[1]!.element as HTMLElement;
+    const shadowsOf = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLElement>('[class*="v-surfer-slide-shadow"]'));
+    const before = shadowsOf(slide);
+    expect(before.length).toBeGreaterThan(0);
+    await drag(wrapper, 3);
+    // the same elements, none added
+    expect(shadowsOf(slide)).toEqual(before);
+    // one taken away from outside is made again on the next commit
+    before[0]!.remove();
+    await drag(wrapper, 2);
+    const after = shadowsOf(slide);
+    expect(after.length).toBe(before.length);
+    expect(after.every((el) => el.parentNode === slide)).toBe(true);
+    expect(after[after.length - 1]!.style.opacity).not.toBe('');
+    wrapper.unmount();
+  });
+
+  it('applies a config change made in place on the next render, with no state change', async () => {
+    const { wrapper, host } = mountCoverflow({ coverflow: { rotate: 50 } });
+    await flushPromises();
+    const slide = wrapper.findAll('.v-surfer-slide')[2]!.element as HTMLElement;
+    const before = slide.style.transform;
+    expect(before).toContain('rotate');
+    // Nothing watches the config itself: the next apply() reads it. A render that commits
+    // no new snapshot (here a nearRange change) still re-applies, as it always has.
+    (host().config as Record<string, Record<string, unknown>>).coverflow!.rotate = 10;
+    const snapshot = host().state.value;
+    await wrapper.setProps({ nearRange: 2 });
+    await flushPromises();
+    expect(host().state.value).toBe(snapshot);
+    expect(slide.style.transform).not.toBe(before);
+    wrapper.unmount();
+  });
+  it('still clears a stray shadow-class element added inside a slide, on the next commit', async () => {
+    // The full lookup removes any element in the slide whose class marks it as an effect
+    // shadow but matches no spec. Kept shadows must not stop that from happening.
+    const { wrapper } = mountCoverflow({ coverflow: { slideShadows: true } });
+    await flushPromises();
+    await drag(wrapper, 2);
+    const slide = wrapper.findAll('.v-surfer-slide')[1]!.element as HTMLElement;
+    const stray = document.createElement('div');
+    stray.className = 'v-surfer-slide-shadow-stray';
+    slide.append(stray);
+    await drag(wrapper, 2);
+    expect(stray.parentNode).toBeNull();
+    wrapper.unmount();
   });
 });

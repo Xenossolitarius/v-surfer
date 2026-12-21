@@ -21,6 +21,14 @@ export interface CreativeParams {
   next: CreativeTransformSpec;
 }
 
+/** The spec a slide at progress 0 uses; read-only, shared (never escapes the style builders). */
+const NEUTRAL_SPEC: CreativeTransformSpec = {
+  translate: [0, 0, 0],
+  rotate: [0, 0, 0],
+  scale: 1,
+  opacity: 1,
+};
+
 /** Convert a translate value: strings pass through as-is, numbers get a px suffix. */
 function getTranslateValue(value: string | number): string {
   if (typeof value === 'string') return value;
@@ -63,21 +71,10 @@ export function creativeSlideStyle(
   const offset = slide.offset;
 
   // Base translate: when cssMode, the wrapper is not translated so we must account for it
-  const t: (string | number)[] = [ctx.cssMode ? -offset - ctx.state.translate : -offset, 0, 0];
-  const r = [0, 0, 0];
-
-  if (!isHorizontal) {
-    t[1] = t[0];
-    t[0] = 0;
-  }
+  const base = ctx.cssMode ? -offset - ctx.state.translate : -offset;
 
   // Pick transform spec based on progress direction
-  let data: CreativeTransformSpec = {
-    translate: [0, 0, 0],
-    rotate: [0, 0, 0],
-    scale: 1,
-    opacity: 1,
-  };
+  let data: CreativeTransformSpec = NEUTRAL_SPEC;
   // Shadow visibility (frozen's `custom` flag) is recomputed in creativeShadows.
   if (progress < 0) {
     data = params.next;
@@ -85,22 +82,25 @@ export function creativeSlideStyle(
     data = params.prev;
   }
 
-  // Build calc()-based translate strings
-  t.forEach((value, index) => {
-    t[index] = `calc(${value}px + (${getTranslateValue(data.translate[index]!)} * ${Math.abs(
-      progress * multiplier,
-    )}))`;
-  });
+  // Build calc()-based translate strings (the base offset rides the axis, the others are 0)
+  const pm = Math.abs(progress * multiplier);
+  const dt = data.translate;
+  const tx = isHorizontal ? base : 0;
+  const ty = isHorizontal ? 0 : base;
+  const c0 = `calc(${tx}px + (${getTranslateValue(dt[0]!)} * ${pm}))`;
+  const c1 = `calc(${ty}px + (${getTranslateValue(dt[1]!)} * ${pm}))`;
+  const c2 = `calc(0px + (${getTranslateValue(dt[2]!)} * ${pm}))`;
 
   // Build rotate values
-  r.forEach((_value, index) => {
-    r[index] = data.rotate[index]! * Math.abs(progress * multiplier);
-  });
+  const dr = data.rotate;
+  const r0 = dr[0]! * pm;
+  const r1 = dr[1]! * pm;
+  const r2 = dr[2]! * pm;
 
   const zIndex = -Math.abs(Math.round(slideProgress)) + ctx.state.slidesSizesGrid.length;
 
-  const translateString = t.join(', ');
-  const rotateString = `rotateX(${fix(r[0]!)}deg) rotateY(${fix(r[1]!)}deg) rotateZ(${fix(r[2]!)}deg)`;
+  const translateString = `${c0}, ${c1}, ${c2}`;
+  const rotateString = `rotateX(${fix(r0)}deg) rotateY(${fix(r1)}deg) rotateZ(${fix(r2)}deg)`;
 
   // Scale and opacity use originalProgress (= progress in this kit — see simplification note above)
   const scaleVal =
@@ -144,12 +144,7 @@ export function creativeShadows(
   const limitProgress = params.limitProgress;
   const progress = Math.min(Math.max(slide.progress, -limitProgress), limitProgress);
 
-  let data: CreativeTransformSpec = {
-    translate: [0, 0, 0],
-    rotate: [0, 0, 0],
-    scale: 1,
-    opacity: 1,
-  };
+  let data: CreativeTransformSpec = NEUTRAL_SPEC;
   let custom = false;
   if (progress < 0) {
     data = params.next;
