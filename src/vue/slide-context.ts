@@ -6,6 +6,7 @@ import {
   inject,
   mergeProps,
   provide,
+  type ComponentInternalInstance,
   type ComputedRef,
   type InjectionKey,
   type PropType,
@@ -15,6 +16,35 @@ import type { ComputedSlide } from '../headless/types';
 
 /** Injection key carrying the current slide's reactive flags down its subtree. */
 export const SLIDE_KEY: InjectionKey<ComputedRef<ItemFlags>> = Symbol('surferSlide');
+
+/** What <Surfer> hands a SlideRoot beside its flags. */
+export interface SlideRootData {
+  /** Function ref for the root element, so <Surfer> can collect it for measurement. */
+  ref: ((el: unknown) => void) | undefined;
+  /** The slide element's tag (<Item tag="li"> forwarded by <Surfer>). */
+  tag: string;
+  /**
+   * The layout style <Surfer> measured for this slide (its size on the active axis, plus the
+   * virtual window's offset). Applied as is: Vue's patchStyle writes every key of the object
+   * it is handed and only skips the call when the object's IDENTITY is unchanged, so an object
+   * rebuilt per render costs one write per key per slide per commit. <Surfer> hands out a
+   * memoized object; this channel preserves it.
+   */
+  layout: Record<string, string | number | undefined> | undefined;
+  /** This slide in the live snapshot, by layout position and real index, for
+   * useSurferSlide() (see setup). Set in css mode on the client only. */
+  live: ((index: number, realIndex: number) => ComputedSlide<unknown> | undefined) | undefined;
+}
+
+/**
+ * The key <Surfer> puts a SlideRootData under, on the SlideRoot vnode's props. A symbol key on
+ * purpose: Vue walks a component's raw props with `for...in`, which skips symbols, so this
+ * record never becomes a prop or an attr. Every prop is a reactive write per slide per render
+ * (a proxy `set` trap, the bulk of a drag frame); this is a plain property read. SlideRoot
+ * still updates on every <Surfer> render (its `flags` and slots are new each time), so the
+ * record it reads is always the current one.
+ */
+export const SLIDE_DATA: unique symbol = Symbol('surferSlideData');
 
 /** The per-slide root element, rendered by <Surfer> in place of a plain `<div>` when a
  * slide has content. It provides the slide's reactive flags so a descendant can resolve
@@ -30,29 +60,14 @@ export const SlideRoot = defineComponent({
   inheritAttrs: false,
   props: {
     flags: { type: Object as PropType<ItemFlags>, required: true },
-    // This slide in the live snapshot, by layout position and real index, for
-    // useSurferSlide() (see setup). Passed in css mode on the client only. No `default`:
-    // a declared default costs a resolve on every instance, passed or not.
-    liveSlide: Function as PropType<
-      (index: number, realIndex: number) => ComputedSlide<unknown> | undefined
-    >,
-    // Function ref forwarded to the root element so <Surfer> can collect it for
-    // measurement (refs do not fall through with attrs, so it is passed explicitly).
-    slideRef: { type: Function as PropType<(el: HTMLElement | null) => void>, default: undefined },
-    // The slide element's tag (<Item tag="li"> forwarded by <Surfer>).
-    tag: { type: String, default: 'div' },
-    /**
-     * The layout style <Surfer> measured for this slide (its size on the active axis, plus
-     * the virtual window's offset). A declared prop rather than a fall-through attr on
-     * purpose: Vue's patchStyle writes every key of the object it is handed and only skips
-     * the call when the object's IDENTITY is unchanged, so an object rebuilt per render
-     * costs one write per key per slide per commit. <Surfer> hands out a memoized object;
-     * arriving as a prop is what preserves it.
-     */
-    layout: {
-      type: Object as PropType<Record<string, string | number | undefined>>,
-      default: undefined,
-    },
+    // Declared, never read: the values come in as SLIDE_DATA. Declared so that an <Item> attr
+    // by one of these names is still taken as a prop and never reaches the slide element (the
+    // server's plain-slide path relies on this set, see <Surfer>). Untyped, so such an attr
+    // draws no type warning in dev; no `default`, which would cost a resolve every update.
+    liveSlide: null,
+    slideRef: null,
+    tag: null,
+    layout: null,
   },
   setup(props, { slots }) {
     // The RAW attrs record, not the setup-context proxy: with inheritAttrs off this render
@@ -68,7 +83,9 @@ export const SlideRoot = defineComponent({
       SLIDE_KEY,
       computed((): ItemFlags => {
         const f = props.flags;
-        const live = props.liveSlide?.(f.index, f.realIndex);
+        // Not reactive, and need not be: a new `flags` comes with every <Surfer> render, so
+        // this re-runs after any change to the record. The live slide's own reads are tracked.
+        const live = slideData(instance).live?.(f.index, f.realIndex);
         // Gone from the live snapshot (its render is on its way): the drawn flags stand.
         if (!live) return f;
         return {
@@ -87,6 +104,7 @@ export const SlideRoot = defineComponent({
     );
     return () => {
       const attrs = instance.attrs;
+      const data = slideData(instance);
       // The consumer's own style is the one case that has to be merged (mergeProps handles
       // the precedence: ours wins on a shared key), and that merge necessarily allocates.
       // With no consumer style — the common case — the memoized object passes straight
@@ -95,15 +113,20 @@ export const SlideRoot = defineComponent({
       let rootProps: Record<string, unknown>;
       if (attrs.style === undefined) {
         rootProps = { ...attrs };
-        rootProps.ref = props.slideRef;
-        rootProps.style = props.layout;
+        rootProps.ref = data.ref;
+        rootProps.style = data.layout;
       } else {
-        rootProps = mergeProps(attrs, { ref: props.slideRef as never, style: props.layout });
+        rootProps = mergeProps(attrs, { ref: data.ref as never, style: data.layout });
       }
-      return h(props.tag, rootProps, slots.default?.());
+      return h(data.tag, rootProps, slots.default?.());
     };
   },
 });
+
+/** The SlideRootData on this SlideRoot's current vnode. */
+function slideData(instance: ComponentInternalInstance): SlideRootData {
+  return (instance.vnode.props as Record<typeof SLIDE_DATA, SlideRootData>)[SLIDE_DATA];
+}
 
 /** Inside a <Surfer> <Item> slot subtree, returns the current slide's reactive flags
  * (index, realIndex, isActive, isPrev, isNext, isVisible, isFullyVisible, data).

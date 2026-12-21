@@ -229,11 +229,47 @@ export type TypedModuleHost<M extends ModuleList> = Omit<CoreHost, 'on'> & {
 
 export const HOST_KEY: InjectionKey<ModuleHost> = Symbol('surferHost');
 
+type BusListener = (name: string, payload?: unknown) => void;
+
+// One raw tap per host built by useSurferHost, keyed by the host object it returns.
+const busTaps = new WeakMap<object, (listener: BusListener) => () => void>();
+
+/**
+ * Internal, not exported from the package: subscribe one listener to every event on the bus of
+ * a host built by useSurferHost. It joins the same ordered listener list as `on()`, so it fires
+ * in subscription order with every other listener. Returns undefined for any other host object.
+ */
+export function tapHostBus(host: object, listener: BusListener): (() => void) | undefined {
+  return busTaps.get(host)?.(listener);
+}
+
 export function useSurferHost<const M extends ModuleList = []>(
   opts: ReactiveEngineParams & { modules?: M; config?: ConfigInput<M> } = {},
 ): TypedModuleHost<M> {
   const { modules: moduleList, config: configInput, ...engineParams } = opts;
+  // Resolve the (possibly reactive) param entries to plain values. Keys whose
+  // resolved value is undefined are omitted so engine defaults apply.
+  const resolveBase = (): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(engineParams)) {
+      const v = toValue((engineParams as Record<string, MaybeRefOrGetter<unknown>>)[key]);
+      if (v !== undefined) out[key] = v;
+    }
+    return out;
+  };
+  return createHost(resolveBase, moduleList, configInput);
+}
 
+/**
+ * Internal, not exported from the package: the host behind useSurferHost, with its base
+ * params read by one function. <Surfer> passes one that reads its own props, so it builds
+ * no getter per param.
+ */
+export function createHost<const M extends ModuleList = []>(
+  resolveBase: () => Record<string, unknown>,
+  moduleList?: M,
+  configInput?: ConfigInput<M>,
+): TypedModuleHost<M> {
   const virtualTranslate = shallowRef(false);
   const effectClasses = shallowRef<string[]>([]);
   const paramOverrides = shallowRef<Partial<EngineParamsInput>>({});
@@ -243,21 +279,13 @@ export function useSurferHost<const M extends ModuleList = []>(
   const enabled = shallowRef(true);
   const reducedMotion = shallowRef(false);
 
-  // Resolve the (possibly reactive) param entries to plain values. Keys whose
-  // resolved value is undefined are omitted so engine defaults apply.
   // paramOverrides are merged LAST so they take precedence over base params.
-  const resolveParams = (): GroupedParamsInput => {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(engineParams)) {
-      const v = toValue((engineParams as Record<string, MaybeRefOrGetter<unknown>>)[key]);
-      if (v !== undefined) out[key] = v;
-    }
-    return { ...out, ...paramOverrides.value } as GroupedParamsInput;
-  };
+  const resolveParams = (): GroupedParamsInput =>
+    ({ ...resolveBase(), ...paramOverrides.value }) as GroupedParamsInput;
 
   // The host event bus: one synchronous string-keyed channel. Every emitter (engine bridge,
   // coreEmit, each module's ScopedEmit) calls busEmit; on() subscribers filter by name.
-  const listeners = new Set<(name: string, payload?: unknown) => void>();
+  const listeners = new Set<BusListener>();
   const busEmit = (name: string, payload?: unknown): void => {
     // oxlint-disable-next-line unicorn/no-useless-spread -- spread needed to prevent mutation-during-iteration when handlers unsubscribe
     for (const l of [...listeners]) l(name, payload);
@@ -312,7 +340,7 @@ export function useSurferHost<const M extends ModuleList = []>(
     const slidesGrid = computed(() => state.value.slidesGrid);
     const snapGrid = computed(() => state.value.snapGrid);
     const slidesSizesGrid = computed(() => state.value.slidesSizesGrid);
-    const c: CoreHost = {
+    const c: CoreHost & Pick<ModuleHost, 'config' | 'modules' | 'dispose'> = {
       engine,
       state,
       activeIndex,
@@ -419,6 +447,9 @@ export function useSurferHost<const M extends ModuleList = []>(
       effectOverflow,
       on,
       coreEmit,
+      config,
+      modules,
+      dispose: () => scope.stop(),
     };
     for (const m of moduleList ?? []) {
       config[m.key] = { ...(configInput as Record<string, object> | undefined)?.[m.key] };
@@ -438,27 +469,13 @@ export function useSurferHost<const M extends ModuleList = []>(
 
   if (getCurrentScope()) onScopeDispose(() => scope.stop());
 
-  return {
-    ...core,
-    get params() {
-      return core.params;
-    },
-    get width() {
-      return core.width;
-    },
-    get height() {
-      return core.height;
-    },
-    config,
-    modules,
-    dispose: () => scope.stop(),
-    virtualTranslate,
-    transitionOwner,
-    moduleClasses,
-    effectClasses,
-    paramOverrides,
-    effectOverflow,
-  } as unknown as TypedModuleHost<M>;
+  // The modules' host is the public host: same object, same key order as the copy it replaces.
+  const host = core as unknown as TypedModuleHost<M>;
+  busTaps.set(host, (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  });
+  return host;
 }
 
 /** Inject the provided host. For <Item> and module components. */
