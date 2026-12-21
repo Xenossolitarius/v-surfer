@@ -62,7 +62,9 @@ Loop mode needs enough real slides for the visible span plus a rotation buffer; 
 | `virtual` | `boolean \| object` | `false` | Render only the visible window (object form below) |
 | `addSlidesBefore` | `number` | `0` | Extra slides rendered before the window |
 | `addSlidesAfter` | `number` | `0` | Extra slides rendered after the window |
-| `virtualAutoSlidesPerView` | `number` | `0` | Estimated visible count for `slidesPerView: 'auto'` + virtual (`0` → `1`) |
+| `virtualAutoSlidesPerView` | `number` | `0` | Estimated visible count for `slidesPerView: 'auto'` + virtual, used until the slides are measured: the server render and the first client render (`0` → `1`). Then the window holds the slides that fit |
+
+With `slidesPerView: 'auto'`, slides keep the size their CSS gives them; a size in `px`, `vw`, `clamp()` or container query units (`cqw`) is fine. Only the rendered slides can be measured. Each one that is not rendered keeps the size measured when it was last rendered (until the container is resized or the slides change), or else takes the average of the measured ones. That is exact when the slides share a width. When they don't, it is an estimate until the slide is first rendered, which only matters for a jump to a slide never rendered before (a far `slideTo`, a pagination click). Before anything is measured, the window renders `virtualAutoSlidesPerView` slides, so on a server-rendered page set it to what the widest layout shows: rendering too few leaves a gap until the page hydrates, and slides rendered beyond the edge stay hidden.
 
 ## Free mode
 

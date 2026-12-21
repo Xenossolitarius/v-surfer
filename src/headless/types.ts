@@ -13,8 +13,9 @@ export interface EngineParamsInput {
   addSlidesAfter?: number;
   /**
    * For `slidesPerView: 'auto'` + `virtual` only: the estimated number of slides the
-   * consumer expects to be visible, used as the virtual window's slidesPerView (since
-   * 'auto' has no numeric value and the server has no measurement). 0 = fall back to 1.
+   * consumer expects to be visible, used as the virtual window's slidesPerView until the
+   * slides are measured (the server and the first client render have no measurement).
+   * After that the window counts the slides that fit. 0 = fall back to 1.
    */
   virtualAutoSlidesPerView?: number;
   spaceBetween?: number;
@@ -256,6 +257,17 @@ export interface EngineDeps {
    * synchronous flush (`fn => fn()`) to keep assertions deterministic.
    */
   scheduler?: (fn: () => void) => void;
+  /**
+   * Where the strip is on screen right now, in the engine's canonical sign (the wrapper's
+   * live transform, rtl un-mirrored), or `undefined` when that cannot be read. Under
+   * `virtual`, a timed move commits the target translate at once while the strip animates
+   * there from where it was; with this reader the render window follows the strip, one read
+   * a frame, so the slides it passes are drawn. Without it the window moves to the target
+   * at once, as frozen's does, and a far move shows nothing until the strip gets there.
+   */
+  liveTranslate?: () => number | undefined;
+  /** Frame source for that following. Default `requestAnimationFrame`; tests inject one. */
+  frame?: (fn: () => void) => void;
 }
 
 /** The headless engine: pushed-in commands/measurements, snapshot + subscribe out. */
@@ -265,8 +277,12 @@ export interface Engine<T> {
    * Push container size and (for slidesPerView:'auto') per-slide sizes. `sizes` is
    * keyed by REAL slide index (sizes[realIndex] = size), NOT layout position — the
    * engine reorders it through the current loop order internally.
+   *
+   * Under `virtual`, only the rendered slides can be measured: leave the others
+   * `undefined`. Such a slide keeps the size last measured for it (while the container
+   * size and the slides stay the same), or else takes the average of the measured ones.
    */
-  setGeometry(geometry: { containerSize: number; sizes?: number[] }): void;
+  setGeometry(geometry: { containerSize: number; sizes?: ReadonlyArray<number | undefined> }): void;
   setParams(params: GroupedParamsInput): void;
   setBreakpointDimensions(dims: { width: number; height?: number }): void;
   insertSlides(at: number, slides: SlideInput<T> | SlideInput<T>[]): void;

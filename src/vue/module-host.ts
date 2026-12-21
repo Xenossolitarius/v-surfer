@@ -272,9 +272,17 @@ export function useSurferHost<const M extends ModuleList = []>(
   const coreEmit = ((name: string, payload?: unknown) =>
     busEmit(name, payload)) as ScopedEmit<CoreEvents>;
 
-  const engine = createEngine<unknown>(resolveParams());
-  const containerEl = shallowRef<HTMLElement | null>(null);
   const wrapperEl = shallowRef<HTMLElement | null>(null);
+  // Under virtual the engine follows the strip through a timed move with this (see
+  // EngineDeps.liveTranslate). Only the wrapper's own transform carries that position: under
+  // virtualTranslate the wrapper is parked and reads 0, which measures nothing.
+  const engine: Engine<unknown> = createEngine<unknown>(resolveParams(), {
+    liveTranslate: () =>
+      virtualTranslate.value
+        ? undefined
+        : readLiveTranslate(wrapperEl.value, engine.params.direction, engine.params.rtl),
+  });
+  const containerEl = shallowRef<HTMLElement | null>(null);
   const slideEls = shallowRef<(HTMLElement | null)[]>([]);
   const clickedIndex = shallowRef(-1);
   const clickedSlide = shallowRef<HTMLElement | null>(null);
